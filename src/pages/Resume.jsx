@@ -17,18 +17,37 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  Bold,
   Camera,
   Check,
+  ChevronDown,
   Copy,
   Download,
   Eye,
   EyeOff,
+  FilePlus2,
   GripVertical,
+  Highlighter,
+  Italic,
+  List,
+  ListOrdered,
+  Minus,
   Plus,
   Printer,
+  Redo2,
+  RemoveFormatting,
   RotateCcw,
   Save,
+  Search,
+  SeparatorHorizontal,
+  Strikethrough,
   Trash2,
+  Underline,
+  Undo2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -36,13 +55,14 @@ import { toast } from "sonner";
 import Navbar from "../components/Navbar";
 import Loader from "../components/Loader";
 import ErrorMessage from "../components/ErrorMessage";
-import ResumePreview from "../components/ResumePreview";
+import ResumePreview, { MARGIN_PRESETS, PAPER_SIZES } from "../components/ResumePreview";
 import ProgressBar from "../components/ProgressBar";
 import useFetch from "../hooks/useFetch";
 import api from "../services/api";
 import { student as mockStudent } from "../mockData/student";
 import { opportunities as mockOpps } from "../mockData/opportunities";
 import { mergeProfile, readAvatar, writeAvatar, writeProfileOverride } from "../utils/storage";
+import { RESUME_FONTS, loadGoogleFont } from "../utils/resumeFonts";
 
 const VERSIONS_KEY = "odna_resume_versions";
 
@@ -101,15 +121,24 @@ const TEMPLATES = [
   { id: "nordic", name: "Nordic Band", tag: "Modern" },
   { id: "editorial", name: "Editorial", tag: "Rule" },
   { id: "timeline", name: "Timeline", tag: "Axis" },
-  { id: "compact", name: "Compact 2-Col", tag: "1-Page" },
+  { id: "compact", name: "Compact 2-Col", tag: "2-Col" },
   { id: "creative", name: "Creative", tag: "Grid" },
   { id: "academic", name: "Academic CV", tag: "Serif" },
+];
+
+const FONT_CATEGORIES = ["All", "Sans-Serif", "Corporate", "Serif", "Office Classic", "Display", "Monospace"];
+
+const CUSTOM_SECTION_PRESETS = [
+  { title: "Publications", body: "Author Name et al. (2025). Title of Research Paper or Technical Article. Journal / Conference Name." },
+  { title: "Volunteer Experience", body: "Community Mentor — Led weekly hands-on coding workshops for 40+ undergraduate students." },
+  { title: "Relevant Coursework", body: "Data Structures & Algorithms · Database Systems · Operating Systems · Machine Learning · Computer Networks" },
+  { title: "References", body: "Available upon request." },
 ];
 
 function TemplateWireframe({ id, accent }) {
   return (
     <svg className="tpl-mini" viewBox="0 0 100 44" aria-hidden="true">
-      {(id === "executive" || id === "slate") ? (
+      {id === "executive" || id === "slate" ? (
         id === "executive" ? (
           <>
             <rect x="0" y="0" width="100" height="17" fill="#0f172a" />
@@ -214,25 +243,143 @@ function TemplateWireframe({ id, accent }) {
   );
 }
 
-function SortableSectionRow({ id, hidden, onToggleHidden }) {
+function SortableSectionRow({ id, hidden, hasBreakAfter, onToggleHidden, onToggleBreak }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: hidden ? 0.52 : 1 };
   return (
     <div ref={setNodeRef} style={style} className={`sortable-item ${isDragging ? "dragging" : ""}`}>
-      <span>{SECTION_LABELS[id]}</span>
-      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {SECTION_LABELS[id]}
+        </span>
+        {hasBreakAfter && (
+          <span className="res-break-chip" title="Page break inserted after this section">
+            PB
+          </span>
+        )}
+      </span>
+      <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
+        <button
+          type="button"
+          className={`drag-handle ${hasBreakAfter ? "active-break" : ""}`}
+          onClick={() => onToggleBreak(id)}
+          title={hasBreakAfter ? "Remove page break after section" : "Insert page break after section"}
+          aria-label={hasBreakAfter ? `Remove page break after ${SECTION_LABELS[id]}` : `Insert page break after ${SECTION_LABELS[id]}`}
+        >
+          <SeparatorHorizontal size={13} />
+        </button>
         <button
           type="button"
           className="drag-handle"
           onClick={() => onToggleHidden(id)}
           aria-label={hidden ? `Show ${SECTION_LABELS[id]}` : `Hide ${SECTION_LABELS[id]}`}
         >
-          {hidden ? <EyeOff size={14} /> : <Eye size={14} />}
+          {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
         </button>
-        <button type="button" className="drag-handle" aria-label={`Reorder ${SECTION_LABELS[id]}`} {...attributes} {...listeners}>
-          <GripVertical size={15} />
+        <button
+          type="button"
+          className="drag-handle"
+          aria-label={`Reorder ${SECTION_LABELS[id]}`}
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical size={14} />
         </button>
       </div>
+    </div>
+  );
+}
+
+function FontPicker({ value, onChange, label = "Font" }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [cat, setCat] = useState("All");
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return RESUME_FONTS.filter((f) => {
+      const matchCat = cat === "All" || f.cat === cat;
+      const matchQ = !q || f.name.toLowerCase().includes(q) || f.cat.toLowerCase().includes(q);
+      return matchCat && matchQ;
+    });
+  }, [query, cat]);
+
+  const handleSelect = (fontName) => {
+    loadGoogleFont(fontName);
+    onChange(fontName);
+    setOpen(false);
+  };
+
+  return (
+    <div className="font-picker-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className="ribbon-font-trigger"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen((o) => !o)}
+        title={`Select ${label} (${RESUME_FONTS.length} fonts available)`}
+      >
+        <span className="ribbon-font-current" style={{ fontFamily: RESUME_FONTS.find((f) => f.name === value)?.family }}>
+          {value}
+        </span>
+        <ChevronDown size={13} />
+      </button>
+
+      {open && (
+        <div className="font-picker-popover no-print">
+          <div className="font-picker-search">
+            <Search size={13} className="muted" />
+            <input
+              autoFocus
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search ${RESUME_FONTS.length} fonts…`}
+            />
+          </div>
+          <div className="font-picker-cats">
+            {FONT_CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`font-cat-pill ${cat === c ? "active" : ""}`}
+                onClick={() => setCat(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <div className="font-picker-list">
+            {filtered.map((f) => (
+              <button
+                key={f.name}
+                type="button"
+                className={`font-picker-option ${f.name === value ? "active" : ""}`}
+                onMouseEnter={() => loadGoogleFont(f.name)}
+                onClick={() => handleSelect(f.name)}
+              >
+                <span style={{ fontFamily: f.family }}>{f.name}</span>
+                <span className="font-picker-cat">{f.cat}</span>
+              </button>
+            ))}
+            {filtered.length === 0 && (
+              <p className="muted" style={{ fontSize: "0.75rem", padding: "12px 10px", textAlign: "center" }}>
+                No fonts match "{query}"
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -253,17 +400,28 @@ export default function Resume({ onOpenSearch }) {
   const [template, setTemplate] = useState("swiss");
   const [accent, setAccent] = useState("#1d4ed8");
   const [paper, setPaper] = useState("white");
-  const [fontKey, setFontKey] = useState("sans");
-  const [density, setDensity] = useState("standard");
+  const [fontFamilyName, setFontFamilyName] = useState("DM Sans");
+  const [headingFontName, setHeadingFontName] = useState("Plus Jakarta Sans");
+  const [fontSize, setFontSize] = useState(12.5);
+  const [lineHeight, setLineHeight] = useState(1.48);
+  const [letterSpacing, setLetterSpacing] = useState(0);
+  const [margins, setMargins] = useState("normal");
+  const [paperSize, setPaperSize] = useState("a4");
+  const [headingStyle, setHeadingStyle] = useState("line");
+  const [headingCase, setHeadingCase] = useState("upper");
+  const [textColor, setTextColor] = useState("#111827");
+  const [highlightColor, setHighlightColor] = useState("#fef08a");
   const [skillsStyle, setSkillsStyle] = useState("categorized");
   const [showLinks, setShowLinks] = useState(true);
   const [showPhoto, setShowPhoto] = useState(false);
   const [photoShape, setPhotoShape] = useState("circle");
   const [photo, setPhoto] = useState(readAvatar);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(0.95);
 
   const [order, setOrder] = useState(DEFAULT_ORDER);
   const [hiddenSections, setHiddenSections] = useState([]);
+  const [manualBreaks, setManualBreaks] = useState([]);
+  const [customSections, setCustomSections] = useState([]);
   const [summary, setSummary] = useState("");
   const [overrides, setOverrides] = useState({});
   const [targetOppId, setTargetOppId] = useState("");
@@ -271,7 +429,14 @@ export default function Resume({ onOpenSearch }) {
   const [mobileTab, setMobileTab] = useState("preview");
   const [editorTab, setEditorTab] = useState("design");
   const [profileTick, setProfileTick] = useState(0);
+  const [docStats, setDocStats] = useState({ pages: 1, words: 0, chars: 0 });
+  const [breakMenuOpen, setBreakMenuOpen] = useState(false);
   const fileRef = useRef(null);
+
+  useEffect(() => {
+    loadGoogleFont(fontFamilyName);
+    loadGoogleFont(headingFontName);
+  }, [fontFamilyName, headingFontName]);
 
   useEffect(() => {
     const onProfile = () => setProfileTick((t) => t + 1);
@@ -339,6 +504,7 @@ export default function Resume({ onOpenSearch }) {
       ...(resume.projects || []).map((p) => `${p.title} ${p.stack || ""} ${p.description}`),
       ...(resume.experience || []).map((e) => `${e.role} ${e.organization} ${e.description}`),
       ...(resume.achievements || []).map((a) => `${a.title} ${a.description || ""}`),
+      ...customSections.map((cs) => `${cs.title} ${cs.body}`),
     ]
       .join(" ")
       .toLowerCase();
@@ -348,15 +514,65 @@ export default function Resume({ onOpenSearch }) {
     const missing = keywords.filter((k) => !resumeText.includes(k.toLowerCase()));
     const score = keywords.length ? Math.round((matched.length / keywords.length) * 100) : 100;
     return { score, matched, missing };
-  }, [resume, targetOpp, summary]);
+  }, [resume, targetOpp, summary, customSections]);
 
   if (loading) return <><Navbar onOpenSearch={onOpenSearch} /><Loader /></>;
   if (error) return <><Navbar onOpenSearch={onOpenSearch} /><main className="container"><ErrorMessage message={error} onRetry={refetch} /></main></>;
 
   const visibleOrder = order.filter((k) => !hiddenSections.includes(k));
 
+  // Execute MS Word rich formatting command on current text selection inside any contentEditable block
+  const execFormat = (cmd, value = null) => {
+    try {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) {
+        toast.info("Select any text on the resume page first to format it.");
+        return;
+      }
+      document.execCommand(cmd, false, value);
+    } catch {
+      /* ignore unsupported command */
+    }
+  };
+
   const toggleHidden = (id) => {
     setHiddenSections((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleBreakAfter = (id) => {
+    setManualBreaks((prev) => {
+      if (prev.includes(id)) {
+        toast.success("Page break removed");
+        return prev.filter((x) => x !== id);
+      }
+      toast.success(`Page break added after ${SECTION_LABELS[id] || "section"}`);
+      return [...prev, id];
+    });
+    setBreakMenuOpen(false);
+  };
+
+  const addCustomSection = (preset = null) => {
+    const id = String(Date.now());
+    setCustomSections((prev) => [
+      ...prev,
+      preset
+        ? { ...preset, id }
+        : {
+            id,
+            title: "Additional Information",
+            body: "Click directly on this text to type, or highlight any word to make it Bold, Italic, Colored, or Highlighted.",
+          },
+    ]);
+    toast.success(`Added "${preset ? preset.title : "Additional Information"}" section`);
+  };
+
+  const updateCustomSection = (id, patch) => {
+    setCustomSections((prev) => prev.map((cs) => (cs.id === id ? { ...cs, ...patch } : cs)));
+  };
+
+  const removeCustomSection = (id) => {
+    setCustomSections((prev) => prev.filter((cs) => cs.id !== id));
+    setManualBreaks((prev) => prev.filter((b) => b !== `custom-${id}`));
   };
 
   const handleDragEnd = (event) => {
@@ -416,13 +632,37 @@ export default function Resume({ onOpenSearch }) {
       "",
       "ACHIEVEMENTS",
       ...(resume.achievements || []).map((a) => `${a.title} (${a.issuer}, ${a.date})`),
+      ...customSections.flatMap((cs) => ["", cs.title.toUpperCase(), cs.body]),
     ];
     navigator.clipboard?.writeText(lines.join("\n"));
     toast.success("ATS-friendly plain text copied");
   };
 
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify({ ...resume, summary, template, accent, paper }, null, 2)], { type: "application/json" });
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          {
+            ...resume,
+            summary,
+            customSections,
+            template,
+            accent,
+            paper,
+            paperSize,
+            margins,
+            fontFamilyName,
+            headingFontName,
+            fontSize,
+            lineHeight,
+            letterSpacing,
+          },
+          null,
+          2
+        ),
+      ],
+      { type: "application/json" }
+    );
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -444,18 +684,27 @@ export default function Resume({ onOpenSearch }) {
   const saveVersion = () => {
     const snap = {
       id: Date.now(),
-      name: `${template.charAt(0).toUpperCase() + template.slice(1)} · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+      name: `${template.charAt(0).toUpperCase() + template.slice(1)} · ${docStats.pages}p · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
       template,
       accent,
       paper,
-      fontKey,
-      density,
+      paperSize,
+      margins,
+      fontFamilyName,
+      headingFontName,
+      fontSize,
+      lineHeight,
+      letterSpacing,
+      headingStyle,
+      headingCase,
       skillsStyle,
       showPhoto,
       photoShape,
       showLinks,
       order,
       hiddenSections,
+      manualBreaks,
+      customSections,
       summary,
       overrides,
     };
@@ -467,14 +716,29 @@ export default function Resume({ onOpenSearch }) {
     setTemplate(v.template);
     setAccent(v.accent);
     if (v.paper) setPaper(v.paper);
-    setFontKey(v.fontKey);
-    if (v.density) setDensity(v.density);
+    if (v.paperSize) setPaperSize(v.paperSize);
+    if (v.margins) setMargins(v.margins);
+    if (v.fontFamilyName) {
+      loadGoogleFont(v.fontFamilyName);
+      setFontFamilyName(v.fontFamilyName);
+    }
+    if (v.headingFontName) {
+      loadGoogleFont(v.headingFontName);
+      setHeadingFontName(v.headingFontName);
+    }
+    if (v.fontSize) setFontSize(v.fontSize);
+    if (v.lineHeight) setLineHeight(v.lineHeight);
+    if (typeof v.letterSpacing === "number") setLetterSpacing(v.letterSpacing);
+    if (v.headingStyle) setHeadingStyle(v.headingStyle);
+    if (v.headingCase) setHeadingCase(v.headingCase);
     if (v.skillsStyle) setSkillsStyle(v.skillsStyle);
     if (typeof v.showPhoto === "boolean") setShowPhoto(v.showPhoto);
     if (v.photoShape) setPhotoShape(v.photoShape);
     if (typeof v.showLinks === "boolean") setShowLinks(v.showLinks);
     setOrder(v.order || DEFAULT_ORDER);
     setHiddenSections(v.hiddenSections || []);
+    setManualBreaks(v.manualBreaks || []);
+    setCustomSections(v.customSections || []);
     setSummary(v.summary || "");
     if (v.overrides) setOverrides(v.overrides);
     toast.success(`Loaded "${v.name}"`);
@@ -492,12 +756,14 @@ export default function Resume({ onOpenSearch }) {
         <div className="page-head no-print">
           <div>
             <h1>Pro Resume Studio</h1>
-            <p>12 ATS-ready A4 templates, optional photo, paper themes, live ATS keyword tuning &amp; instant PDF export.</p>
+            <p>
+              True multi-page {PAPER_SIZES[paperSize]?.label} editor with {RESUME_FONTS.length} fonts, inline Word-style formatting, 12 templates &amp; instant PDF export.
+            </p>
           </div>
           <div className="row-inline" style={{ flexWrap: "wrap", gap: 8 }}>
             <button type="button" className="btn btn-outline btn-sm btn-3d" onClick={copyPlainText}>
               <span className="btn-3d-sheen" aria-hidden="true" />
-              <span className="btn-3d-inner"><Copy size={13} /> Copy ATS Text</span>
+              <span className="btn-3d-inner"><Copy size={13} /> ATS Text</span>
             </button>
             <button type="button" className="btn btn-outline btn-sm btn-3d" onClick={exportJson}>
               <span className="btn-3d-sheen" aria-hidden="true" />
@@ -521,14 +787,13 @@ export default function Resume({ onOpenSearch }) {
               Customize &amp; ATS
             </button>
             <button type="button" className={`chip ${mobileTab === "preview" ? "active" : ""}`} style={{ flex: 1 }} onClick={() => setMobileTab("preview")}>
-              A4 Preview
+              Pages ({docStats.pages})
             </button>
           </div>
         </div>
 
         <div className="resume-studio-grid">
           <aside className={`resume-editor-panel no-print ${mobileTab !== "edit" ? "resume-panel-hidden" : ""}`}>
-            {/* Compact Editor Sub-Tabs */}
             <div className="theme-mode-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }} role="tablist">
               {[
                 ["design", "Design"],
@@ -563,7 +828,7 @@ export default function Resume({ onOpenSearch }) {
                 <div className="resume-control-group">
                   <div className="row-between">
                     <span className="resume-control-label">Templates ({TEMPLATES.length} Free)</span>
-                    <span className="muted" style={{ fontSize: "0.7rem" }}>ATS-ready A4</span>
+                    <span className="muted" style={{ fontSize: "0.7rem" }}>Multi-page</span>
                   </div>
                   <div className="template-gallery" role="radiogroup" aria-label="Resume templates">
                     {TEMPLATES.map((t) => {
@@ -593,16 +858,31 @@ export default function Resume({ onOpenSearch }) {
                   </div>
                 </div>
 
+                {/* Heading Font + Heading Style */}
+                <div className="resume-control-group">
+                  <span className="resume-control-label">Heading font ({RESUME_FONTS.length} styles)</span>
+                  <FontPicker value={headingFontName} onChange={setHeadingFontName} label="Heading Font" />
+                  <div className="form-grid" style={{ gap: 8, marginTop: 4 }}>
+                    <select className="input" style={{ minHeight: 32, fontSize: "0.75rem" }} value={headingStyle} onChange={(e) => setHeadingStyle(e.target.value)} aria-label="Heading style">
+                      <option value="line">Underline Rule</option>
+                      <option value="bar">Left Accent Bar</option>
+                      <option value="pill">Tinted Pill</option>
+                      <option value="plain">Minimal Plain</option>
+                    </select>
+                    <select className="input" style={{ minHeight: 32, fontSize: "0.75rem" }} value={headingCase} onChange={(e) => setHeadingCase(e.target.value)} aria-label="Heading case">
+                      <option value="upper">UPPERCASE</option>
+                      <option value="title">Title Case</option>
+                      <option value="normal">Sentence case</option>
+                    </select>
+                  </div>
+                </div>
+
                 {/* Optional Photo in Resume */}
                 <div className="resume-control-group">
                   <div className="row-between">
                     <span className="resume-control-label">Resume photo (optional)</span>
                     <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.76rem", cursor: "pointer" }}>
-                      <input
-                        type="checkbox"
-                        checked={showPhoto}
-                        onChange={(e) => setShowPhoto(e.target.checked)}
-                      />
+                      <input type="checkbox" checked={showPhoto} onChange={(e) => setShowPhoto(e.target.checked)} />
                       Show
                     </label>
                   </div>
@@ -625,11 +905,6 @@ export default function Resume({ onOpenSearch }) {
                       </select>
                     )}
                   </div>
-                  {showPhoto && !photo && (
-                    <span className="muted" style={{ fontSize: "0.72rem" }}>
-                      Upload a photo here or in Profile settings to display it on your resume.
-                    </span>
-                  )}
                 </div>
 
                 <div className="resume-control-group">
@@ -664,26 +939,6 @@ export default function Resume({ onOpenSearch }) {
                         {p.label}
                       </button>
                     ))}
-                  </div>
-                </div>
-
-                <div className="form-grid" style={{ gap: 10 }}>
-                  <div className="resume-control-group">
-                    <span className="resume-control-label">Typography</span>
-                    <select className="input" style={{ minHeight: 34, fontSize: "0.78rem" }} value={fontKey} onChange={(e) => setFontKey(e.target.value)}>
-                      <option value="sans">Geometric Sans</option>
-                      <option value="serif">Editorial Serif</option>
-                      <option value="editorial">Serif + Sans</option>
-                      <option value="mono">Tech Mono</option>
-                    </select>
-                  </div>
-                  <div className="resume-control-group">
-                    <span className="resume-control-label">Density</span>
-                    <select className="input" style={{ minHeight: 34, fontSize: "0.78rem" }} value={density} onChange={(e) => setDensity(e.target.value)}>
-                      <option value="compact">Compact</option>
-                      <option value="standard">Standard</option>
-                      <option value="spacious">Spacious</option>
-                    </select>
                   </div>
                 </div>
 
@@ -730,8 +985,8 @@ export default function Resume({ onOpenSearch }) {
 
                 <div className="resume-control-group">
                   <div className="row-between">
-                    <span className="resume-control-label">Sections (drag or toggle)</span>
-                    <button type="button" className="msg-action" onClick={() => { setOrder(DEFAULT_ORDER); setHiddenSections([]); }}>
+                    <span className="resume-control-label">Sections (PB = page break)</span>
+                    <button type="button" className="msg-action" onClick={() => { setOrder(DEFAULT_ORDER); setHiddenSections([]); setManualBreaks([]); }}>
                       <RotateCcw size={11} /> Reset
                     </button>
                   </div>
@@ -739,11 +994,58 @@ export default function Resume({ onOpenSearch }) {
                     <SortableContext items={order} strategy={verticalListSortingStrategy}>
                       <div className="sortable-list">
                         {order.map((id) => (
-                          <SortableSectionRow key={id} id={id} hidden={hiddenSections.includes(id)} onToggleHidden={toggleHidden} />
+                          <SortableSectionRow
+                            key={id}
+                            id={id}
+                            hidden={hiddenSections.includes(id)}
+                            hasBreakAfter={manualBreaks.includes(id)}
+                            onToggleHidden={toggleHidden}
+                            onToggleBreak={toggleBreakAfter}
+                          />
                         ))}
                       </div>
                     </SortableContext>
                   </DndContext>
+                </div>
+
+                {/* Custom editable MS Word sections */}
+                <div className="resume-control-group">
+                  <div className="row-between">
+                    <span className="resume-control-label">Custom sections ({customSections.length})</span>
+                    <button type="button" className="msg-action" onClick={() => addCustomSection()}>
+                      <FilePlus2 size={12} /> Add
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                    {CUSTOM_SECTION_PRESETS.map((p) => (
+                      <button key={p.title} type="button" className="res-preset-chip" onClick={() => addCustomSection(p)}>
+                        + {p.title}
+                      </button>
+                    ))}
+                  </div>
+                  {customSections.map((cs) => (
+                    <div key={cs.id} className="res-custom-editor">
+                      <div className="row-between" style={{ gap: 6 }}>
+                        <input
+                          className="input"
+                          style={{ minHeight: 30, fontSize: "0.78rem", fontWeight: 600 }}
+                          value={cs.title}
+                          onChange={(e) => updateCustomSection(cs.id, { title: e.target.value })}
+                          placeholder="Section heading"
+                        />
+                        <button type="button" className="drag-handle" onClick={() => removeCustomSection(cs.id)} aria-label="Remove section">
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                      <textarea
+                        className="input"
+                        style={{ minHeight: 62, fontSize: "0.76rem", padding: 8 }}
+                        value={cs.body}
+                        onChange={(e) => updateCustomSection(cs.id, { body: e.target.value })}
+                        placeholder="Leave a blank line between paragraphs to flow across pages…"
+                      />
+                    </div>
+                  ))}
                 </div>
               </>
             )}
@@ -766,12 +1068,7 @@ export default function Resume({ onOpenSearch }) {
                           <p className="muted" style={{ fontSize: "0.74rem", marginBottom: 6 }}>Missing keywords (click to add to skills &amp; DNA)</p>
                           <div className="tags">
                             {atsAnalysis.missing.map((m) => (
-                              <button
-                                key={m}
-                                type="button"
-                                className="dna-skill-chip gap"
-                                onClick={() => addKeywordToSkills(m)}
-                              >
+                              <button key={m} type="button" className="dna-skill-chip gap" onClick={() => addKeywordToSkills(m)}>
                                 <Plus size={11} /> {m}
                               </button>
                             ))}
@@ -805,47 +1102,261 @@ export default function Resume({ onOpenSearch }) {
           </aside>
 
           <section className={`resume-preview-stage ${mobileTab !== "preview" ? "resume-panel-hidden" : ""}`}>
-            <div className="resume-zoom-bar no-print">
-              <span className="muted" style={{ fontSize: "0.74rem" }}>
-                Template: <strong style={{ color: "var(--text)" }}>{TEMPLATES.find((t) => t.id === template)?.name}</strong> · Paper: {paper}
-              </span>
-              <div className="row-inline" style={{ gap: 6 }}>
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.15).toFixed(2)))} aria-label="Zoom out">
-                  <ZoomOut size={13} />
+            {/* MS Word–style Formatting Ribbon Toolbar */}
+            <div className="word-ribbon no-print" role="toolbar" aria-label="Document formatting toolbar">
+              {/* Row 1: Font, Size, Inline Style (Bold/Italic/Underline/Strike), Colors, Alignment, Lists */}
+              <div className="ribbon-row">
+                <div className="ribbon-group">
+                  <button type="button" className="ribbon-btn" title="Undo (Ctrl+Z)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("undo")}>
+                    <Undo2 size={14} />
+                  </button>
+                  <button type="button" className="ribbon-btn" title="Redo (Ctrl+Y)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("redo")}>
+                    <Redo2 size={14} />
+                  </button>
+                </div>
+
+                <span className="ribbon-sep" />
+
+                <FontPicker value={fontFamilyName} onChange={setFontFamilyName} label="Body Font" />
+
+                <div className="ribbon-group ribbon-stepper" title="Body Font Size (px)">
+                  <button type="button" className="ribbon-btn sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setFontSize((s) => Math.max(9, +(s - 0.5).toFixed(1)))}>
+                    <Minus size={12} />
+                  </button>
+                  <span className="ribbon-num tabular-nums">{fontSize}</span>
+                  <button type="button" className="ribbon-btn sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setFontSize((s) => Math.min(18, +(s + 0.5).toFixed(1)))}>
+                    <Plus size={12} />
+                  </button>
+                </div>
+
+                <span className="ribbon-sep" />
+
+                <div className="ribbon-group">
+                  <button type="button" className="ribbon-btn" title="Bold selected text (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("bold")}>
+                    <Bold size={14} />
+                  </button>
+                  <button type="button" className="ribbon-btn" title="Italic selected text (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("italic")}>
+                    <Italic size={14} />
+                  </button>
+                  <button type="button" className="ribbon-btn" title="Underline selected text (Ctrl+U)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("underline")}>
+                    <Underline size={14} />
+                  </button>
+                  <button type="button" className="ribbon-btn" title="Strikethrough selected text" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("strikeThrough")}>
+                    <Strikethrough size={14} />
+                  </button>
+                </div>
+
+                <span className="ribbon-sep" />
+
+                <div className="ribbon-group">
+                  <label className="ribbon-color-btn" title="Text color for selected text">
+                    <span className="ribbon-a-glyph" style={{ borderBottomColor: textColor }}>A</span>
+                    <input
+                      type="color"
+                      value={textColor}
+                      onChange={(e) => {
+                        setTextColor(e.target.value);
+                        execFormat("foreColor", e.target.value);
+                      }}
+                    />
+                  </label>
+                  <label className="ribbon-color-btn" title="Highlight color for selected text">
+                    <Highlighter size={13} style={{ color: highlightColor === "#ffffff" ? "inherit" : "#ca8a04" }} />
+                    <input
+                      type="color"
+                      value={highlightColor}
+                      onChange={(e) => {
+                        setHighlightColor(e.target.value);
+                        execFormat("hiliteColor", e.target.value);
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <span className="ribbon-sep" />
+
+                <div className="ribbon-group">
+                  <button type="button" className="ribbon-btn" title="Align Left" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("justifyLeft")}>
+                    <AlignLeft size={14} />
+                  </button>
+                  <button type="button" className="ribbon-btn" title="Align Center" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("justifyCenter")}>
+                    <AlignCenter size={14} />
+                  </button>
+                  <button type="button" className="ribbon-btn" title="Align Right" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("justifyRight")}>
+                    <AlignRight size={14} />
+                  </button>
+                  <button type="button" className="ribbon-btn" title="Justify" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("justifyFull")}>
+                    <AlignJustify size={14} />
+                  </button>
+                </div>
+
+                <span className="ribbon-sep" />
+
+                <div className="ribbon-group">
+                  <button type="button" className="ribbon-btn" title="Bullet List" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("insertUnorderedList")}>
+                    <List size={14} />
+                  </button>
+                  <button type="button" className="ribbon-btn" title="Numbered List" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("insertOrderedList")}>
+                    <ListOrdered size={14} />
+                  </button>
+                  <button type="button" className="ribbon-btn" title="Clear formatting on selection" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("removeFormat")}>
+                    <RemoveFormatting size={14} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Row 2: Page Size, Margins, Line Spacing, Letter Spacing, + Page Break, + Section, Zoom */}
+              <div className="ribbon-row secondary">
+                <label className="ribbon-mini-field">
+                  <span>Paper</span>
+                  <select value={paperSize} onChange={(e) => setPaperSize(e.target.value)} aria-label="Paper size">
+                    {Object.values(PAPER_SIZES).map((p) => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="ribbon-mini-field">
+                  <span>Margins</span>
+                  <select value={margins} onChange={(e) => setMargins(e.target.value)} aria-label="Margins">
+                    {Object.values(MARGIN_PRESETS).map((m) => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="ribbon-mini-field">
+                  <span>Line</span>
+                  <select value={String(lineHeight)} onChange={(e) => setLineHeight(parseFloat(e.target.value))} aria-label="Line spacing">
+                    <option value="1.15">1.15</option>
+                    <option value="1.3">1.30</option>
+                    <option value="1.48">1.48</option>
+                    <option value="1.65">1.65</option>
+                    <option value="1.85">1.85</option>
+                  </select>
+                </label>
+
+                <label className="ribbon-mini-field">
+                  <span>Track</span>
+                  <select value={String(letterSpacing)} onChange={(e) => setLetterSpacing(parseFloat(e.target.value))} aria-label="Letter spacing">
+                    <option value="-0.02">Tight</option>
+                    <option value="0">Normal</option>
+                    <option value="0.02">Wide</option>
+                    <option value="0.05">Airy</option>
+                  </select>
+                </label>
+
+                <div style={{ position: "relative" }}>
+                  <button
+                    type="button"
+                    className="ribbon-action-pill"
+                    onClick={() => setBreakMenuOpen((o) => !o)}
+                  >
+                    <SeparatorHorizontal size={13} /> Insert Page Break
+                  </button>
+                  {breakMenuOpen && (
+                    <div className="break-popover">
+                      <span className="muted" style={{ fontSize: "0.7rem", fontWeight: 600, padding: "2px 6px" }}>
+                        Start new page after:
+                      </span>
+                      {visibleOrder.map((k) => {
+                        const active = manualBreaks.includes(k);
+                        return (
+                          <button
+                            key={k}
+                            type="button"
+                            className={`break-popover-item ${active ? "active" : ""}`}
+                            onClick={() => toggleBreakAfter(k)}
+                          >
+                            <span>{SECTION_LABELS[k]}</span>
+                            {active ? <Check size={12} /> : <Plus size={12} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <button type="button" className="ribbon-action-pill" onClick={() => addCustomSection()}>
+                  <FilePlus2 size={13} /> Add Section
                 </button>
-                <span className="tabular-nums muted" style={{ fontSize: "0.75rem", minWidth: 38, textAlign: "center" }}>{Math.round(zoom * 100)}%</span>
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => setZoom((z) => Math.min(1.15, +(z + 0.15).toFixed(2)))} aria-label="Zoom in">
-                  <ZoomIn size={13} />
-                </button>
+
+                <div className="ribbon-group" style={{ marginLeft: "auto" }}>
+                  <button type="button" className="ribbon-btn sm" onClick={() => setZoom((z) => Math.max(0.55, +(z - 0.1).toFixed(2)))} aria-label="Zoom out">
+                    <ZoomOut size={13} />
+                  </button>
+                  <span className="ribbon-num tabular-nums" style={{ minWidth: 40 }}>{Math.round(zoom * 100)}%</span>
+                  <button type="button" className="ribbon-btn sm" onClick={() => setZoom((z) => Math.min(1.2, +(z + 0.1).toFixed(2)))} aria-label="Zoom in">
+                    <ZoomIn size={13} />
+                  </button>
+                </div>
               </div>
             </div>
-            <div style={{ transform: `scale(${zoom})`, transformOrigin: "top center", transition: "transform 180ms ease" }}>
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={`${template}-${paper}`}
-                  initial={{ opacity: 0, y: 10, scale: 0.99 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.99 }}
-                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                >
-                  <ResumePreview
-                    data={resume}
-                    template={template}
-                    accent={accent}
-                    fontKey={fontKey}
-                    paper={paper}
-                    density={density}
-                    skillsStyle={skillsStyle}
-                    showLinks={showLinks}
-                    showPhoto={showPhoto}
-                    photo={photo}
-                    photoShape={photoShape}
-                    order={visibleOrder}
-                    summary={summary}
-                  />
-                </motion.div>
-              </AnimatePresence>
+
+            {/* Physical Multi-Page Paper Canvas */}
+            <div className="resume-canvas-scroll">
+              <div
+                className="resume-zoom-frame"
+                style={{
+                  transform: `scale(${zoom})`,
+                  transformOrigin: "top center",
+                  width: `${PAPER_SIZES[paperSize]?.w || 794}px`,
+                }}
+              >
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={`${template}-${paper}-${paperSize}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <ResumePreview
+                      data={resume}
+                      template={template}
+                      accent={accent}
+                      fontFamilyName={fontFamilyName}
+                      headingFontName={headingFontName}
+                      fontSize={fontSize}
+                      lineHeight={lineHeight}
+                      letterSpacing={letterSpacing}
+                      margins={margins}
+                      paperSize={paperSize}
+                      headingStyle={headingStyle}
+                      headingCase={headingCase}
+                      paper={paper}
+                      skillsStyle={skillsStyle}
+                      showLinks={showLinks}
+                      showPhoto={showPhoto}
+                      photo={photo}
+                      photoShape={photoShape}
+                      order={visibleOrder}
+                      summary={summary}
+                      customSections={customSections}
+                      manualBreaks={manualBreaks}
+                      onSummaryChange={setSummary}
+                      onCustomSectionChange={updateCustomSection}
+                      onRemoveManualBreak={(k) => toggleBreakAfter(k)}
+                      onStatsChange={setDocStats}
+                    />
+                  </motion.div>
+                </AnimatePresence>
+              </div>
             </div>
+
+            {/* MS Word–style Live Status Bar */}
+            <footer className="word-status-bar no-print">
+              <div className="row-inline" style={{ gap: 14, flexWrap: "wrap" }}>
+                <span><strong>{docStats.pages}</strong> {docStats.pages === 1 ? "page" : "pages"}</span>
+                <span><strong>{docStats.words}</strong> words</span>
+                <span><strong>{docStats.chars}</strong> characters</span>
+                <span className="status-hide-sm">{fontFamilyName} · {fontSize}px</span>
+              </div>
+              <div className="row-inline" style={{ gap: 12 }}>
+                <span className="status-hide-sm">{PAPER_SIZES[paperSize]?.label} · {MARGIN_PRESETS[margins]?.label} margins</span>
+                <span className="tabular-nums">{Math.round(zoom * 100)}%</span>
+              </div>
+            </footer>
           </section>
         </div>
       </main>

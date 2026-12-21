@@ -329,7 +329,10 @@ export default function Landing() {
               animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
               transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
             >
-              <p className="hero-eyebrow">OpportunityDNA</p>
+              <div className="hero-brand-lockup">
+                <ODLogo size={40} />
+                <span className="hero-brand-name">Opportunity<span className="hero-brand-accent">DNA</span></span>
+              </div>
               <h1 className="hero-title">
                 Discover Opportunities.{" "}
                 <span className="hero-title-accent">Understand Your Potential.</span>
