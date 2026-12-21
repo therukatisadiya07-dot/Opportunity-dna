@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, ArrowUpRight, CheckCircle2, XCircle } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowUpRight, Bookmark, CheckCircle2, XCircle } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import Navbar from "../components/Navbar";
@@ -13,7 +13,16 @@ import TrustBadge from "../components/TrustBadge";
 import useFetch from "../hooks/useFetch";
 import api from "../services/api";
 import { opportunities } from "../mockData/opportunities";
+import { student as mockStudent } from "../mockData/student";
 import { daysLeft, formatDate } from "../utils/date";
+import {
+  enrichOpportunityWithSkills,
+  mergeProfile,
+  readSavedIds,
+  readStatuses,
+  setOpportunityStatus,
+  toggleSavedId,
+} from "../utils/storage";
 
 function StatusIcon({ status }) {
   if (status === "pass") return <CheckCircle2 size={16} className="ok" aria-label="Met" />;
@@ -39,6 +48,8 @@ export default function OpportunityDetail({ onOpenSearch }) {
   const [modal, setModal] = useState(false);
   const [done, setDone] = useState(false);
   const [report, setReport] = useState(false);
+  const [savedIds, setSavedIds] = useState(readSavedIds);
+  const [statuses, setStatuses] = useState(readStatuses);
 
   if (loading) return <><Navbar onOpenSearch={onOpenSearch} /><Loader /></>;
   if (error || !opp) {
@@ -55,9 +66,13 @@ export default function OpportunityDetail({ onOpenSearch }) {
     );
   }
 
-  const left = daysLeft(opp.deadline);
-  const learnDays = (opp.readiness_plan || []).reduce((n, s) => n + s.days, 0);
+  const profileSkills = mergeProfile(mockStudent).skills || [];
+  const viewOpp = enrichOpportunityWithSkills(opp, profileSkills);
+  const left = daysLeft(viewOpp.deadline);
+  const learnDays = (viewOpp.readiness_plan || []).reduce((n, s) => n + s.days, 0);
   const status = readiness(learnDays, left);
+  const isSaved = savedIds.includes(String(viewOpp.opportunity_id));
+  const appStatus = statuses[String(viewOpp.opportunity_id)] || "none";
 
   return (
     <>
@@ -84,7 +99,7 @@ export default function OpportunityDetail({ onOpenSearch }) {
                 </>
               )}
             </div>
-            <MatchScoreBadge score={opp.match_score} />
+            <MatchScoreBadge score={viewOpp.match_score} />
           </div>
 
           <h1>{opp.title}</h1>
@@ -116,7 +131,39 @@ export default function OpportunityDetail({ onOpenSearch }) {
                 {left >= 0 ? `${left} days remaining` : "Closed"}
               </p>
             </div>
-            <div className="row-inline">
+            <div className="row-inline" style={{ flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className={`save-icon-btn ${isSaved ? "saved" : ""}`}
+                style={{ width: 38, height: 38 }}
+                aria-label={isSaved ? "Remove bookmark" : "Save opportunity"}
+                aria-pressed={isSaved}
+                onClick={() => {
+                  const nowSaved = toggleSavedId(opp.opportunity_id);
+                  setSavedIds(readSavedIds());
+                  toast.success(nowSaved ? "Saved to your shortlist" : "Removed from saved");
+                }}
+              >
+                <Bookmark size={16} fill={isSaved ? "currentColor" : "none"} />
+              </button>
+              <select
+                className={`status-select ${appStatus}`}
+                style={{ height: 38, fontSize: "0.82rem", padding: "0 12px" }}
+                value={appStatus}
+                aria-label="Application status"
+                onChange={(e) => {
+                  setStatuses(setOpportunityStatus(opp.opportunity_id, e.target.value));
+                  toast.success(
+                    e.target.value === "none"
+                      ? "Status cleared"
+                      : `Marked as ${e.target.value === "applied" ? "Applied" : "Preparing"}`
+                  );
+                }}
+              >
+                <option value="none">Not started</option>
+                <option value="preparing">Preparing</option>
+                <option value="applied">Applied</option>
+              </select>
               <button
                 type="button"
                 className="btn btn-outline"
@@ -198,17 +245,17 @@ export default function OpportunityDetail({ onOpenSearch }) {
             <section className="surface-card stack">
               <h2>Skill comparison</h2>
               <div>
-                <p className="muted" style={{ fontSize: "0.78rem", marginBottom: 8 }}>Matched skills ({opp.matched_skills.length})</p>
+                <p className="muted" style={{ fontSize: "0.78rem", marginBottom: 8 }}>Matched skills ({viewOpp.matched_skills.length})</p>
                 <div className="tags">
-                  {opp.matched_skills.map((s) => <SkillTag key={s} name={s} />)}
+                  {viewOpp.matched_skills.map((s) => <SkillTag key={s} name={s} />)}
                 </div>
               </div>
               <hr className="divider" />
               <div>
-                <p className="muted" style={{ fontSize: "0.78rem", marginBottom: 8 }}>Missing skills ({opp.missing_skills.length})</p>
+                <p className="muted" style={{ fontSize: "0.78rem", marginBottom: 8 }}>Missing skills ({viewOpp.missing_skills.length})</p>
                 <div className="tags">
-                  {opp.missing_skills.length ? (
-                    opp.missing_skills.map((s) => <SkillTag key={s} name={s} variant="miss" />)
+                  {viewOpp.missing_skills.length ? (
+                    viewOpp.missing_skills.map((s) => <SkillTag key={s} name={s} variant="miss" />)
                   ) : (
                     <span className="muted">None recorded</span>
                   )}

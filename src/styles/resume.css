@@ -286,6 +286,179 @@
   margin-top: 0;
 }
 
+/* Template 4: ATS Minimal (Jake's Resume inspired — ultra-clean single column) */
+.resume-sheet.tpl-minimal {
+  padding: 40px 46px;
+  font-size: 12.2px;
+  line-height: 1.42;
+}
+
+.resume-sheet.tpl-minimal .res-header {
+  text-align: center;
+  padding-bottom: 10px;
+  margin-bottom: 4px;
+}
+
+.resume-sheet.tpl-minimal h1 {
+  font-size: 25px;
+  letter-spacing: 0.02em;
+}
+
+.resume-sheet.tpl-minimal .res-contact {
+  margin-top: 5px;
+  font-size: 11px;
+  color: #334155;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.resume-sheet.tpl-minimal h3 {
+  margin: 14px 0 6px;
+  padding-bottom: 2px;
+  color: #0f172a;
+  font-size: 10.5px;
+  letter-spacing: 0.11em;
+  border-bottom: 1px solid #0f172a;
+}
+
+.resume-sheet.tpl-minimal .res-entry {
+  margin-bottom: 8px;
+}
+
+/* Template 5: Nordic Band (accent top bar + soft tinted header panel) */
+.resume-sheet.tpl-nordic {
+  padding: 0;
+  overflow: hidden;
+}
+
+.resume-sheet.tpl-nordic .res-band-bar {
+  height: 8px;
+  background: var(--res-accent);
+  width: 100%;
+}
+
+.resume-sheet.tpl-nordic .res-header {
+  background: #f8fafc;
+  padding: 32px 48px 24px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+
+.resume-sheet.tpl-nordic .res-contact {
+  text-align: right;
+  font-size: 11.5px;
+  color: #475569;
+  line-height: 1.65;
+}
+
+.resume-sheet.tpl-nordic .res-inner {
+  padding: 16px 48px 44px;
+}
+
+.resume-sheet.tpl-nordic h3 {
+  border-bottom: 0;
+  padding-bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.resume-sheet.tpl-nordic h3::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+/* Template 6: Editorial Timeline (vertical accent axis with nodes) */
+.resume-sheet.tpl-timeline .res-header {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.resume-sheet.tpl-timeline .res-contact {
+  text-align: right;
+  font-size: 11.5px;
+  color: #475569;
+  line-height: 1.6;
+}
+
+.resume-sheet.tpl-timeline .res-timeline-body {
+  margin-top: 18px;
+  padding-left: 22px;
+  border-left: 2px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.resume-sheet.tpl-timeline .res-timeline-body section {
+  position: relative;
+}
+
+.resume-sheet.tpl-timeline .res-timeline-body h3 {
+  margin-top: 16px;
+  border-bottom: 0;
+  padding-bottom: 0;
+  position: relative;
+}
+
+.resume-sheet.tpl-timeline .res-timeline-body h3::before {
+  content: "";
+  position: absolute;
+  left: -28px;
+  top: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--res-accent);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1.5px var(--res-accent);
+}
+
+/* Template 7: Compact Two-Column (balanced modern 1-page density) */
+.resume-sheet.tpl-compact {
+  padding: 36px 40px;
+  font-size: 12.2px;
+  line-height: 1.44;
+}
+
+.resume-sheet.tpl-compact .res-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--res-accent);
+  margin-bottom: 18px;
+}
+
+.resume-sheet.tpl-compact .res-contact {
+  text-align: right;
+  font-size: 11px;
+  color: #475569;
+  line-height: 1.55;
+}
+
+.resume-sheet.tpl-compact .res-compact-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 0.85fr;
+  gap: 26px;
+}
+
+.resume-sheet.tpl-compact .res-compact-grid h3:first-child {
+  margin-top: 0;
+}
+
 .ats-meter {
   display: flex;
   flex-direction: column;
@@ -340,8 +513,20 @@
   .resume-sheet.tpl-swiss .res-contact {
     text-align: left;
   }
-  .resume-sheet.tpl-technical {
+  .resume-sheet.tpl-technical,
+  .resume-sheet.tpl-compact .res-compact-grid {
     grid-template-columns: 1fr;
+  }
+  .resume-sheet.tpl-nordic .res-header,
+  .resume-sheet.tpl-timeline .res-header,
+  .resume-sheet.tpl-compact .res-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .resume-sheet.tpl-nordic .res-contact,
+  .resume-sheet.tpl-timeline .res-contact,
+  .resume-sheet.tpl-compact .res-contact {
+    text-align: left;
   }
 }
 
@@ -353,6 +538,8 @@
   body {
     background: #ffffff !important;
     color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .no-print,
   .navbar,
@@ -379,5 +566,206 @@
     width: 210mm !important;
     min-height: 297mm !important;
     margin: 0 !important;
+  }
+}
+
+/* Pro Resume enhancements: paper themes, optional photo, zoom bar, 5 new templates */
+.resume-sheet {
+  background: var(--res-paper, #ffffff);
+  font-size: var(--res-size, 12.8px);
+  padding: var(--res-pad, 46px 50px);
+}
+
+.resume-sheet .res-head-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.resume-sheet .res-role {
+  margin-top: 3px;
+  color: var(--res-accent);
+  font-weight: 600;
+  font-size: 12.2px;
+}
+
+.resume-sheet .res-stack {
+  font-style: normal;
+  font-weight: 500;
+  color: #64748b;
+  font-size: 11.5px;
+}
+
+.resume-sheet .res-photo {
+  width: 62px;
+  height: 62px;
+  overflow: hidden;
+  border: 2px solid color-mix(in srgb, var(--res-accent) 45%, #cbd5e1);
+  flex-shrink: 0;
+  background: #e2e8f0;
+}
+
+.resume-sheet .res-photo.shape-circle { border-radius: 50%; }
+.resume-sheet .res-photo.shape-rounded { border-radius: 10px; }
+.resume-sheet .res-photo.shape-square { border-radius: 2px; }
+.resume-sheet .res-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.resume-sheet .res-contact-inline {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #475569;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.resume-sheet .res-rail-contact {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #64748b;
+  word-break: break-word;
+}
+
+.resume-sheet .res-skill-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.resume-sheet .res-skill-pill {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--res-accent) 9%, #ffffff);
+  color: #0f172a;
+  border: 1px solid color-mix(in srgb, var(--res-accent) 24%, #cbd5e1);
+}
+
+.resume-sheet .res-skill-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.resume-zoom-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Template 8: Executive (dark header band) */
+.resume-sheet.tpl-executive {
+  padding: 0;
+  overflow: hidden;
+}
+
+.resume-sheet.tpl-executive .res-header {
+  background: #0f172a;
+  color: #ffffff;
+  padding: 34px 48px 28px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 4px solid var(--res-accent);
+}
+
+.resume-sheet.tpl-executive .res-header h1 { color: #ffffff; }
+.resume-sheet.tpl-executive .res-role { color: color-mix(in srgb, var(--res-accent) 70%, #ffffff); }
+.resume-sheet.tpl-executive .res-contact { text-align: right; font-size: 11.2px; color: #cbd5e1; line-height: 1.65; }
+.resume-sheet.tpl-executive .res-inner { padding: 14px 48px 44px; }
+
+/* Template 9: Slate Pro (dark left rail) */
+.resume-sheet.tpl-slate {
+  padding: 0;
+  display: grid;
+  grid-template-columns: 232px 1fr;
+  overflow: hidden;
+}
+
+.resume-sheet.tpl-slate .res-rail {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 38px 22px;
+}
+
+.resume-sheet.tpl-slate .res-rail h1 { color: #ffffff; font-size: 21px; }
+.resume-sheet.tpl-slate .res-rail .res-role { color: color-mix(in srgb, var(--res-accent) 72%, #ffffff); }
+.resume-sheet.tpl-slate .res-rail .res-rail-contact { color: #cbd5e1; }
+.resume-sheet.tpl-slate .res-rail p,
+.resume-sheet.tpl-slate .res-rail .res-sub { color: #cbd5e1; }
+.resume-sheet.tpl-slate .res-rail strong { color: #ffffff; }
+.resume-sheet.tpl-slate .res-rail h3 { color: color-mix(in srgb, var(--res-accent) 72%, #ffffff); border-bottom-color: rgba(255,255,255,0.16); }
+.resume-sheet.tpl-slate .res-rail .res-skill-pill { background: rgba(255,255,255,0.08); color: #f1f5f9; border-color: rgba(255,255,255,0.2); }
+.resume-sheet.tpl-slate .res-body { padding: 38px 34px; }
+.resume-sheet.tpl-slate .res-body h3:first-child { margin-top: 0; }
+
+/* Template 10: Editorial Rule (crisp left accent bar) */
+.resume-sheet.tpl-editorial {
+  border-left: 8px solid var(--res-accent);
+  padding-left: 44px;
+}
+
+.resume-sheet.tpl-editorial .res-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.resume-sheet.tpl-editorial .res-contact { text-align: right; font-size: 11.4px; color: #475569; line-height: 1.6; }
+
+/* Template 11: Creative Asymmetric Grid */
+.resume-sheet.tpl-creative .res-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 2px solid var(--res-accent);
+}
+
+.resume-sheet.tpl-creative h1 { color: var(--res-accent); }
+.resume-sheet.tpl-creative .res-contact { text-align: right; font-size: 11.2px; color: #475569; line-height: 1.6; }
+.resume-sheet.tpl-creative .res-compact-grid { display: grid; grid-template-columns: 1.28fr 0.92fr; gap: 28px; }
+.resume-sheet.tpl-creative .res-compact-grid h3:first-child { margin-top: 0; }
+
+/* Template 12: Academic CV */
+.resume-sheet.tpl-academic .res-header {
+  text-align: center;
+  padding-bottom: 14px;
+  border-bottom: 2px double #334155;
+}
+
+.resume-sheet.tpl-academic h3 {
+  border-bottom: 1px solid #334155;
+  color: #0f172a;
+  letter-spacing: 0.12em;
+}
+
+@media (max-width: 640px) {
+  .resume-sheet.tpl-executive .res-header,
+  .resume-sheet.tpl-slate,
+  .resume-sheet.tpl-editorial .res-header,
+  .resume-sheet.tpl-creative .res-header,
+  .resume-sheet.tpl-creative .res-compact-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .resume-sheet.tpl-executive .res-contact,
+  .resume-sheet.tpl-editorial .res-contact,
+  .resume-sheet.tpl-creative .res-contact {
+    text-align: left;
   }
 }

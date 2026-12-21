@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, Check, Copy, MessageSquare, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, Copy, RotateCcw, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "../services/api";
 import { opportunities as mockOpps } from "../mockData/opportunities";
 import { student as mockStudent } from "../mockData/student";
 import { analytics as mockAnalytics } from "../mockData/analytics";
 import { daysLeft, formatDate } from "../utils/date";
+import { enrichOpportunityWithSkills, mergeProfile } from "../utils/storage";
 
 const SUGGESTIONS = [
   "Best opportunities for me",
@@ -15,6 +16,43 @@ const SUGGESTIONS = [
   "Top skills I am missing",
   "Summarize my profile",
 ];
+
+// Cute cartoon DNA buddy mascot tailored to OpportunityDNA (friendly rounded helix head + tiny eyes & smile)
+function AssistantMark({ size = 28, className = "" }) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 36 36"
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* Cute little helix hair/antennae puffs */}
+      <path d="M12.5 10C11.2 6.8 14 4.8 15.8 7.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      <path d="M23.5 10C24.8 6.8 22 4.8 20.2 7.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      <circle cx="11.2" cy="6.2" r="2.2" fill="#ffffff" fillOpacity="0.96" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="24.8" cy="6.2" r="2.2" fill="#ffffff" fillOpacity="0.96" stroke="currentColor" strokeWidth="1.2" />
+      {/* Friendly rounded mascot body/head */}
+      <rect x="6" y="9.5" width="24" height="19" rx="9.5" fill="#ffffff" fillOpacity="0.96" stroke="currentColor" strokeWidth="1.35" />
+      {/* Soft inner face visor */}
+      <rect x="9.5" y="13.2" width="17" height="11.4" rx="5.7" fill="#0f172a" fillOpacity="0.06" />
+      {/* Expressive cartoon eyes */}
+      <circle cx="14.2" cy="17.9" r="2.1" fill="#0f172a" />
+      <circle cx="21.8" cy="17.9" r="2.1" fill="#0f172a" />
+      {/* Tiny eye sparkle highlights */}
+      <circle cx="14.9" cy="17.2" r="0.78" fill="#ffffff" />
+      <circle cx="22.5" cy="17.2" r="0.78" fill="#ffffff" />
+      {/* Rosy cheeks */}
+      <ellipse cx="11.6" cy="20.7" rx="1.7" ry="1" fill="#fb7185" fillOpacity="0.72" />
+      <ellipse cx="24.4" cy="20.7" rx="1.7" ry="1" fill="#fb7185" fillOpacity="0.72" />
+      {/* Warm cartoon smile */}
+      <path d="M15.4 21.1C16.7 22.8 19.3 22.8 20.6 21.1" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
+      {/* Little collar/bow helix tie */}
+      <path d="M13 30.4C15 28.4 17 28.4 18 30.4C19 28.4 21 28.4 23 30.4" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 function formatTime(ts) {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -110,9 +148,12 @@ export default function CareerAssistant() {
       if (!alive) return;
       const anyLive = o.status === "fulfilled" || s.status === "fulfilled" || a.status === "fulfilled";
       setUsingDemo(!anyLive);
+      const baseStudent = s.status === "fulfilled" && s.value.data ? s.value.data : mockStudent;
+      const mergedStudent = mergeProfile(baseStudent);
+      const baseOpps = o.status === "fulfilled" && Array.isArray(o.value.data) ? o.value.data : mockOpps;
       ctxRef.current = {
-        opps: o.status === "fulfilled" && Array.isArray(o.value.data) ? o.value.data : mockOpps,
-        student: s.status === "fulfilled" && s.value.data ? s.value.data : mockStudent,
+        opps: baseOpps.map((item) => enrichOpportunityWithSkills(item, mergedStudent?.skills || [])),
+        student: mergedStudent,
         analytics: a.status === "fulfilled" && a.value.data ? a.value.data : mockAnalytics,
       };
     });
@@ -152,7 +193,13 @@ export default function CareerAssistant() {
     } catch {
       setUsingDemo(true);
       await new Promise((r) => setTimeout(r, 320));
-      const answer = buildLocalAnswer(clean, ctxRef.current);
+      const freshStudent = mergeProfile(ctxRef.current.student);
+      const freshCtx = {
+        ...ctxRef.current,
+        student: freshStudent,
+        opps: ctxRef.current.opps.map((item) => enrichOpportunityWithSkills(item, freshStudent?.skills || [])),
+      };
+      const answer = buildLocalAnswer(clean, freshCtx);
       setMessages((m) => [
         ...m,
         {
@@ -193,19 +240,28 @@ export default function CareerAssistant() {
     <div className="no-print">
       <AnimatePresence>
         {!open && (
-          <motion.button
-            type="button"
-            className="assistant-fab"
-            onClick={() => setOpen(true)}
-            aria-label="Open Career Assistant"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          <motion.div
+            className="assistant-fab-wrap"
+            initial={{ opacity: 0, scale: 0.85, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.85, y: 10 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           >
-            <MessageSquare size={16} strokeWidth={1.8} />
-            <span>Assistant</span>
-          </motion.button>
+            <span className="assistant-fab-tip" aria-hidden="true">Chat with DNA Buddy</span>
+            <motion.button
+              type="button"
+              className="assistant-fab"
+              onClick={() => setOpen(true)}
+              aria-label="Open DNA Buddy Assistant"
+              whileHover={{ scale: 1.09, y: -3, rotate: [0, -4, 4, 0] }}
+              whileTap={{ scale: 0.93 }}
+              transition={{ type: "spring", stiffness: 380, damping: 20 }}
+            >
+              <span className="assistant-fab-ring" aria-hidden="true" />
+              <span className="assistant-fab-sheen" aria-hidden="true" />
+              <AssistantMark size={30} className="assistant-mark-icon" />
+            </motion.button>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -214,16 +270,21 @@ export default function CareerAssistant() {
           <motion.aside
             className="assistant-panel"
             role="dialog"
-            aria-label="Career Assistant"
-            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            aria-label="DNA Buddy Assistant"
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.97 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, y: 14, scale: 0.96 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <div className="assistant-head">
-              <div>
-                <h2 style={{ fontSize: "0.95rem" }}>Career Assistant</h2>
-                <p className="muted" style={{ fontSize: "0.74rem" }}>Context-aware workspace guide</p>
+              <div className="assistant-head-brand">
+                <div className="assistant-avatar" aria-hidden="true">
+                  <AssistantMark size={24} />
+                </div>
+                <div>
+                  <h2 style={{ fontSize: "0.95rem", lineHeight: 1.2 }}>DNA Buddy</h2>
+                  <p className="muted" style={{ fontSize: "0.73rem" }}>Friendly OpportunityDNA guide</p>
+                </div>
               </div>
               <div style={{ display: "flex", gap: 4 }}>
                 <button type="button" className="icon-btn compact" onClick={clearChat} title="Clear conversation" aria-label="Clear conversation">
@@ -243,7 +304,13 @@ export default function CareerAssistant() {
 
             <div className="assistant-messages" ref={listRef}>
               {messages.map((m) => (
-                <div key={m.id} className={`msg-row ${m.role}`}>
+                <motion.div
+                  key={m.id}
+                  className={`msg-row ${m.role}`}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                >
                   <div className="msg-bubble">{m.text}</div>
                   {m.links?.length > 0 && (
                     <div className="msg-links">
@@ -280,13 +347,22 @@ export default function CareerAssistant() {
                       </>
                     )}
                   </div>
-                </div>
+                </motion.div>
               ))}
 
               {typing && (
-                <div className="msg-row bot">
-                  <div className="msg-bubble muted">Checking your profile and listings…</div>
-                </div>
+                <motion.div
+                  className="msg-row bot"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16 }}
+                >
+                  <div className="msg-bubble msg-typing-bubble" aria-label="Assistant is typing">
+                    <span className="typing-dot" />
+                    <span className="typing-dot" />
+                    <span className="typing-dot" />
+                  </div>
+                </motion.div>
               )}
             </div>
 

@@ -9,6 +9,15 @@ const THEME_PALETTES = {
   arctic: { primary: 0x1d4ed8, secondary: 0x334155, ring: 0x94a3b8, bg: 0xf6f7f9, hemiSky: 0xffffff, hemiGround: 0xcbd5e1 },
   ocean: { primary: 0x2dd4bf, secondary: 0x7dd3fc, ring: 0x38bdf8, bg: 0x06111c, hemiSky: 0x99f6e4, hemiGround: 0x082f49 },
   emerald: { primary: 0x34d399, secondary: 0xa7f3d0, ring: 0x6ee7b7, bg: 0x07100c, hemiSky: 0xa7f3d0, hemiGround: 0x064e3b },
+  sand: { primary: 0xc2410c, secondary: 0x57534e, ring: 0xa8a29e, bg: 0xf7f3ed, hemiSky: 0xfff7ed, hemiGround: 0xd6d3d1 },
+  frost: { primary: 0x7dd3fc, secondary: 0xcbd5e1, ring: 0x64748b, bg: 0x0d121a, hemiSky: 0xe0f2fe, hemiGround: 0x1e293b },
+  rose: { primary: 0xbe123c, secondary: 0x475569, ring: 0x94a3b8, bg: 0xfaf5f7, hemiSky: 0xfff1f2, hemiGround: 0xd6cbd0 },
+  amber: { primary: 0xf59e0b, secondary: 0xd6c5b3, ring: 0x78716c, bg: 0x0f0c09, hemiSky: 0xfef3c7, hemiGround: 0x292524 },
+  mint: { primary: 0x0f766e, secondary: 0x334155, ring: 0x94a3b8, bg: 0xf2f7f5, hemiSky: 0xf0fdfa, hemiGround: 0xcbd5e1 },
+  indigo: { primary: 0x818cf8, secondary: 0xc7d2fe, ring: 0x6366f1, bg: 0x0a0c18, hemiSky: 0xe0e7ff, hemiGround: 0x1e1b4b },
+  lavender: { primary: 0x6d28d9, secondary: 0x475569, ring: 0x94a3b8, bg: 0xf6f5fb, hemiSky: 0xf5f3ff, hemiGround: 0xd8d0ea },
+  crimson: { primary: 0xf43f5e, secondary: 0xd4c4c7, ring: 0x9f1239, bg: 0x100b0c, hemiSky: 0xffe4e6, hemiGround: 0x4c0519 },
+  sage: { primary: 0x3f6212, secondary: 0x475544, ring: 0x9ca3af, bg: 0xf4f6f2, hemiSky: 0xf7fee7, hemiGround: 0xd9e0d3 },
 };
 
 function detectSoftwareGl() {

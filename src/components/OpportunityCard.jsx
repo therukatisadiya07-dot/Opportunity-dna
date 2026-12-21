@@ -1,10 +1,12 @@
 import { Link } from "react-router-dom";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Bookmark } from "lucide-react";
+import { toast } from "sonner";
 import MatchScoreBadge from "./MatchScoreBadge";
 import TrustBadge from "./TrustBadge";
 import SkillTag from "./SkillTag";
 import { SpotlightCard } from "./MotionPrimitives";
 import { daysLeft, formatDate } from "../utils/date";
+import { setOpportunityStatus, toggleSavedId } from "../utils/storage";
 
 function eligibilitySummary(checks = []) {
   if (!checks.length) return null;
@@ -13,11 +15,23 @@ function eligibilitySummary(checks = []) {
   return { label: "Eligible", cls: "good" };
 }
 
-export default function OpportunityCard({ opp, layout = "grid" }) {
+export default function OpportunityCard({ opp, layout = "grid", saved = false, status = "none" }) {
   const left = daysLeft(opp.deadline);
   const expired = left < 0;
   const soon = !expired && left <= 7;
   const elig = eligibilitySummary(opp.eligibility);
+
+  const onSave = (e) => {
+    e.preventDefault();
+    const nowSaved = toggleSavedId(opp.opportunity_id);
+    toast.success(nowSaved ? "Saved to your shortlist" : "Removed from saved");
+  };
+
+  const onStatus = (e) => {
+    const val = e.target.value;
+    setOpportunityStatus(opp.opportunity_id, val);
+    toast.success(val === "none" ? "Status cleared" : `Marked as ${val === "applied" ? "Applied" : "Preparing"}`);
+  };
 
   if (layout === "list") {
     return (
@@ -49,10 +63,22 @@ export default function OpportunityCard({ opp, layout = "grid" }) {
         <div className="muted tabular-nums" style={{ fontSize: "0.78rem", color: expired ? "var(--muted)" : soon ? "var(--bad)" : "var(--muted)" }}>
           {expired ? "Expired" : `${left}d left`}
         </div>
-        <Link className="btn btn-outline btn-sm" to={`/opportunity/${opp.opportunity_id}`}>
-          View
-          <ArrowUpRight size={13} aria-hidden="true" />
-        </Link>
+        <div className="row-inline" style={{ gap: 6 }}>
+          <button
+            type="button"
+            className={`save-icon-btn ${saved ? "saved" : ""}`}
+            onClick={onSave}
+            aria-label={saved ? "Remove bookmark" : "Save opportunity"}
+            aria-pressed={saved}
+            title={saved ? "Saved" : "Save"}
+          >
+            <Bookmark size={14} fill={saved ? "currentColor" : "none"} />
+          </button>
+          <Link className="btn btn-outline btn-sm" to={`/opportunity/${opp.opportunity_id}`}>
+            View
+            <ArrowUpRight size={13} aria-hidden="true" />
+          </Link>
+        </div>
       </article>
     );
   }
@@ -73,7 +99,19 @@ export default function OpportunityCard({ opp, layout = "grid" }) {
             </>
           )}
         </span>
-        <MatchScoreBadge score={opp.match_score} />
+        <div className="row-inline" style={{ gap: 8 }}>
+          <MatchScoreBadge score={opp.match_score} />
+          <button
+            type="button"
+            className={`save-icon-btn ${saved ? "saved" : ""}`}
+            onClick={onSave}
+            aria-label={saved ? "Remove bookmark" : "Save opportunity"}
+            aria-pressed={saved}
+            title={saved ? "Saved" : "Save"}
+          >
+            <Bookmark size={14} fill={saved ? "currentColor" : "none"} />
+          </button>
+        </div>
       </div>
 
       <div>
@@ -111,9 +149,21 @@ export default function OpportunityCard({ opp, layout = "grid" }) {
       </div>
 
       <div className="opp-card-foot">
-        <span className="muted tabular-nums" style={{ fontSize: "0.78rem", color: expired ? "var(--bad)" : soon ? "var(--bad)" : "var(--muted)" }}>
-          {expired ? `Expired ${formatDate(opp.deadline)}` : `Due ${formatDate(opp.deadline)}${soon ? ` (${left}d)` : ""}`}
-        </span>
+        <div className="row-inline" style={{ gap: 8, flexWrap: "wrap" }}>
+          <span className="muted tabular-nums" style={{ fontSize: "0.76rem", color: expired ? "var(--bad)" : soon ? "var(--bad)" : "var(--muted)" }}>
+            {expired ? `Expired ${formatDate(opp.deadline)}` : `Due ${formatDate(opp.deadline)}${soon ? ` (${left}d)` : ""}`}
+          </span>
+          <select
+            className={`status-select ${status}`}
+            aria-label={`Application status for ${opp.title}`}
+            value={status}
+            onChange={onStatus}
+          >
+            <option value="none">Not started</option>
+            <option value="preparing">Preparing</option>
+            <option value="applied">Applied</option>
+          </select>
+        </div>
         <Link className="btn btn-outline btn-sm" to={`/opportunity/${opp.opportunity_id}`}>
           Details
           <ArrowUpRight size={13} aria-hidden="true" />

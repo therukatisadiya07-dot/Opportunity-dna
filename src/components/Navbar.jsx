@@ -4,11 +4,31 @@ import { LogOut, Menu, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import ODLogo from "./ODLogo";
 import { logout } from "../utils/auth";
+import { readAvatar, readProfileOverride } from "../utils/storage";
+
+function getInitials(name = "") {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "OD";
+  return (parts[0][0] + (parts[1]?.[0] || "")).toUpperCase();
+}
 
 export default function Navbar({ onOpenSearch }) {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [avatar, setAvatar] = useState(readAvatar);
+  const [userName, setUserName] = useState(() => readProfileOverride()?.full_name || localStorage.getItem("user_name") || "Student");
+
+  useEffect(() => {
+    const syncAvatar = () => setAvatar(readAvatar());
+    const syncProfile = () => setUserName(readProfileOverride()?.full_name || localStorage.getItem("user_name") || "Student");
+    window.addEventListener("odna_avatar_updated", syncAvatar);
+    window.addEventListener("odna_profile_updated", syncProfile);
+    return () => {
+      window.removeEventListener("odna_avatar_updated", syncAvatar);
+      window.removeEventListener("odna_profile_updated", syncProfile);
+    };
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -74,6 +94,14 @@ export default function Navbar({ onOpenSearch }) {
                 <span className="hide-sm kbd" style={{ border: 0, background: "transparent", padding: 0 }}>⌘K</span>
               </button>
             )}
+            <NavLink
+              to="/profile"
+              className="nav-avatar hide-sm"
+              aria-label="Open profile"
+              title={userName}
+            >
+              {avatar ? <img src={avatar} alt={userName} /> : getInitials(userName)}
+            </NavLink>
             <button
               type="button"
               className="icon-btn compact hide-sm"

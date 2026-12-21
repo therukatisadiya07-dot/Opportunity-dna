@@ -14,16 +14,14 @@
       // Prevent flash of wrong theme before React mounts
       (function () {
         try {
-          var allowed = { obsidian: 1, graphite: 1, arctic: 1, ocean: 1, emerald: 1 };
+          var allowed = { obsidian: "dark", graphite: "dark", arctic: "light", ocean: "dark", emerald: "dark", sand: "light", frost: "dark", rose: "light", amber: "dark", mint: "light" };
           var saved = localStorage.getItem("odna_theme");
-          if (saved && allowed[saved]) {
-            document.documentElement.setAttribute("data-theme", saved);
-          } else {
-            var prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
-            document.documentElement.setAttribute("data-theme", prefersLight ? "arctic" : "obsidian");
-          }
+          var chosen = saved && allowed[saved] ? saved : ((window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "arctic" : "obsidian");
+          document.documentElement.setAttribute("data-theme", chosen);
+          document.documentElement.setAttribute("data-mode", allowed[chosen]);
         } catch (e) {
           document.documentElement.setAttribute("data-theme", "obsidian");
+          document.documentElement.setAttribute("data-mode", "dark");
         }
       })();
     </script>

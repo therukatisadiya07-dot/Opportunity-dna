@@ -378,6 +378,12 @@ export default function Landing() {
                   <HeroHelixScene />
                 </Suspense>
               </ErrorBoundary>
+              <div className="dna-legend" style={{ left: 16, right: 16, bottom: 14, justifyContent: "center", textAlign: "center" }}>
+                <span>
+                  <span className="dna-legend-dot" style={{ background: "var(--primary)" }} />
+                  Each node represents a real skill mapped to verified opportunities
+                </span>
+              </div>
             </motion.div>
           </div>
         </section>
