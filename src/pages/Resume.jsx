@@ -402,7 +402,7 @@ export default function Resume({ onOpenSearch }) {
   const [paper, setPaper] = useState("white");
   const [fontFamilyName, setFontFamilyName] = useState("DM Sans");
   const [headingFontName, setHeadingFontName] = useState("Plus Jakarta Sans");
-  const [fontSize, setFontSize] = useState(12.5);
+  const [fontSize, setFontSize] = useState(12);
   const [lineHeight, setLineHeight] = useState(1.48);
   const [letterSpacing, setLetterSpacing] = useState(0);
   const [margins, setMargins] = useState("normal");
@@ -416,7 +416,12 @@ export default function Resume({ onOpenSearch }) {
   const [showPhoto, setShowPhoto] = useState(false);
   const [photoShape, setPhotoShape] = useState("circle");
   const [photo, setPhoto] = useState(readAvatar);
-  const [zoom, setZoom] = useState(0.95);
+  const [zoom, setZoom] = useState(1);
+  const [fitMode, setFitMode] = useState(true);
+  const [canvasWidth, setCanvasWidth] = useState(760);
+  const canvasRef = useRef(null);
+  const savedRangeRef = useRef(null);
+  const [selInfo, setSelInfo] = useState({ active: false, size: null, font: null });
 
   const [order, setOrder] = useState(DEFAULT_ORDER);
   const [hiddenSections, setHiddenSections] = useState([]);
@@ -432,6 +437,50 @@ export default function Resume({ onOpenSearch }) {
   const [docStats, setDocStats] = useState({ pages: 1, words: 0, chars: 0 });
   const [breakMenuOpen, setBreakMenuOpen] = useState(false);
   const fileRef = useRef(null);
+
+  useEffect(() => {
+    const onSelectionChange = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return;
+      const range = sel.getRangeAt(0);
+      const container = range.commonAncestorContainer;
+      const el = container.nodeType === 1 ? container : container.parentElement;
+      const stack = canvasRef.current?.querySelector(".resume-pages-stack");
+      if (!el || !stack || !stack.contains(el)) {
+        // Don't erase saved range while user interacts with the formatting ribbon / font popover
+        const activeEl = document.activeElement;
+        if (activeEl && activeEl.closest?.(".word-ribbon")) return;
+        savedRangeRef.current = null;
+        setSelInfo({ active: false, size: null, font: null });
+        return;
+      }
+
+      if (!sel.isCollapsed && sel.toString().length > 0) {
+        savedRangeRef.current = range.cloneRange();
+        const cs = window.getComputedStyle(el);
+        const px = Math.round(parseFloat(cs.fontSize || "12.5") * 2) / 2;
+        const rawFont = (cs.fontFamily || "").toLowerCase();
+        const matched = RESUME_FONTS.find((f) => rawFont.includes(f.name.toLowerCase()));
+        setSelInfo({ active: true, size: px, font: matched?.name || null });
+      } else {
+        savedRangeRef.current = null;
+        setSelInfo({ active: false, size: null, font: null });
+      }
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => document.removeEventListener("selectionchange", onSelectionChange);
+  }, []);
+
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const update = () => setCanvasWidth(Math.max(280, el.clientWidth - 12));
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [mobileTab, loading]);
 
   useEffect(() => {
     loadGoogleFont(fontFamilyName);
@@ -521,18 +570,132 @@ export default function Resume({ onOpenSearch }) {
 
   const visibleOrder = order.filter((k) => !hiddenSections.includes(k));
 
+  const restoreSavedRange = () => {
+    const stack = canvasRef.current?.querySelector(".resume-pages-stack");
+    const sel = window.getSelection();
+    if (savedRangeRef.current && stack && stack.contains(savedRangeRef.current.commonAncestorContainer)) {
+      sel.removeAllRanges();
+      sel.addRange(savedRangeRef.current);
+      return sel;
+    }
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+      const node = sel.getRangeAt(0).commonAncestorContainer;
+      const el = node.nodeType === 1 ? node : node.parentElement;
+      if (el && stack && stack.contains(el)) return sel;
+    }
+    return null;
+  };
+
   // Execute MS Word rich formatting command on current text selection inside any contentEditable block
   const execFormat = (cmd, value = null) => {
     try {
-      const sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0) {
-        toast.info("Select any text on the resume page first to format it.");
+      const sel = restoreSavedRange();
+      if (!sel || sel.isCollapsed) {
+        toast.info("Select any word or line on the resume page first to format it.");
         return;
       }
       document.execCommand(cmd, false, value);
+      if (sel.rangeCount > 0) savedRangeRef.current = sel.getRangeAt(0).cloneRange();
     } catch {
       /* ignore unsupported command */
     }
+  };
+
+  // Apply exact pixel font-size ONLY to the selected text (MS Word style!)
+  const applySelectionFontSize = (px) => {
+    const sel = restoreSavedRange();
+    if (!sel || sel.isCollapsed) return false;
+    const stack = canvasRef.current?.querySelector(".resume-pages-stack");
+    if (!stack) return false;
+
+    const clamped = Math.max(8, Math.min(54, px));
+    try {
+      document.execCommand("styleWithCSS", false, false);
+    } catch {
+      /* ignore */
+    }
+    document.execCommand("fontSize", false, "7");
+    const fonts = stack.querySelectorAll('font[size="7"]');
+    const created = [];
+    fonts.forEach((f) => {
+      const span = document.createElement("span");
+      span.style.fontSize = `${clamped}px`;
+      span.style.lineHeight = "1.28";
+      // Remove conflicting inner inline fontSize so nested resizes work cleanly
+      f.querySelectorAll("span[style*='font-size']").forEach((inner) => {
+        inner.style.fontSize = "";
+      });
+      while (f.firstChild) span.appendChild(f.firstChild);
+      f.parentNode.replaceChild(span, f);
+      created.push(span);
+    });
+
+    if (created.length) {
+      const next = document.createRange();
+      next.setStartBefore(created[0]);
+      next.setEndAfter(created[created.length - 1]);
+      sel.removeAllRanges();
+      sel.addRange(next);
+      savedRangeRef.current = next.cloneRange();
+      setSelInfo((prev) => ({ ...prev, active: true, size: clamped }));
+      return true;
+    }
+    return false;
+  };
+
+  // Apply font-family ONLY to selected text if highlighted; otherwise update global document font
+  const handleBodyFontChange = (fontName) => {
+    loadGoogleFont(fontName);
+    const sel = restoreSavedRange();
+    const stack = canvasRef.current?.querySelector(".resume-pages-stack");
+    if (sel && !sel.isCollapsed && stack) {
+      const family = RESUME_FONTS.find((f) => f.name === fontName)?.family || `"${fontName}", sans-serif`;
+      try {
+        document.execCommand("styleWithCSS", false, false);
+      } catch {
+        /* ignore */
+      }
+      document.execCommand("fontName", false, "__ODNA_FONT__");
+      const fonts = stack.querySelectorAll('font[face="__ODNA_FONT__"]');
+      const created = [];
+      fonts.forEach((f) => {
+        const span = document.createElement("span");
+        span.style.fontFamily = family;
+        while (f.firstChild) span.appendChild(f.firstChild);
+        f.parentNode.replaceChild(span, f);
+        created.push(span);
+      });
+      if (created.length) {
+        const next = document.createRange();
+        next.setStartBefore(created[0]);
+        next.setEndAfter(created[created.length - 1]);
+        sel.removeAllRanges();
+        sel.addRange(next);
+        savedRangeRef.current = next.cloneRange();
+        setSelInfo((prev) => ({ ...prev, active: true, font: fontName }));
+        toast.success(`Applied ${fontName} to selected text`);
+        return;
+      }
+    }
+    setFontFamilyName(fontName);
+  };
+
+  const handleFontSizeStep = (delta) => {
+    if (selInfo.active && savedRangeRef.current) {
+      const base = selInfo.size || fontSize;
+      const next = Math.max(8, Math.min(54, +(base + delta).toFixed(1)));
+      if (applySelectionFontSize(next)) return;
+    }
+    setFontSize((s) => Math.max(9, Math.min(20, +(s + (delta > 0 ? 0.5 : -0.5)).toFixed(1))));
+  };
+
+  const handleFontSizeSelect = (val) => {
+    const px = parseFloat(val);
+    if (Number.isNaN(px)) return;
+    if (selInfo.active && savedRangeRef.current) {
+      if (applySelectionFontSize(px)) return;
+    }
+    setFontSize(Math.max(9, Math.min(20, px)));
   };
 
   const toggleHidden = (id) => {
@@ -1102,47 +1265,82 @@ export default function Resume({ onOpenSearch }) {
           </aside>
 
           <section className={`resume-preview-stage ${mobileTab !== "preview" ? "resume-panel-hidden" : ""}`}>
-            {/* MS Word–style Formatting Ribbon Toolbar */}
+            {/* Compact MS Word–style Formatting Ribbon Toolbar */}
             <div className="word-ribbon no-print" role="toolbar" aria-label="Document formatting toolbar">
-              {/* Row 1: Font, Size, Inline Style (Bold/Italic/Underline/Strike), Colors, Alignment, Lists */}
+              {/* Row 1: Undo/Redo, Font, Size, Style, Color, Align, Lists */}
               <div className="ribbon-row">
                 <div className="ribbon-group">
                   <button type="button" className="ribbon-btn" title="Undo (Ctrl+Z)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("undo")}>
-                    <Undo2 size={14} />
+                    <Undo2 size={12} />
                   </button>
                   <button type="button" className="ribbon-btn" title="Redo (Ctrl+Y)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("redo")}>
-                    <Redo2 size={14} />
+                    <Redo2 size={12} />
                   </button>
                 </div>
 
                 <span className="ribbon-sep" />
 
-                <FontPicker value={fontFamilyName} onChange={setFontFamilyName} label="Body Font" />
+                <FontPicker
+                  value={selInfo.active && selInfo.font ? selInfo.font : fontFamilyName}
+                  onChange={handleBodyFontChange}
+                  label={selInfo.active ? "Selection Font" : "Body Font"}
+                />
 
-                <div className="ribbon-group ribbon-stepper" title="Body Font Size (px)">
-                  <button type="button" className="ribbon-btn sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setFontSize((s) => Math.max(9, +(s - 0.5).toFixed(1)))}>
-                    <Minus size={12} />
+                <div
+                  className={`ribbon-group ribbon-stepper ${selInfo.active ? "is-sel" : ""}`}
+                  title={selInfo.active ? "Font size for SELECTED text (px)" : "Global body font size (px)"}
+                >
+                  <button
+                    type="button"
+                    className="ribbon-btn sm"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleFontSizeStep(-1)}
+                    aria-label="Decrease font size"
+                  >
+                    <Minus size={11} />
                   </button>
-                  <span className="ribbon-num tabular-nums">{fontSize}</span>
-                  <button type="button" className="ribbon-btn sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setFontSize((s) => Math.min(18, +(s + 0.5).toFixed(1)))}>
-                    <Plus size={12} />
+                  <select
+                    className="ribbon-size-select tabular-nums"
+                    value={String(Math.round(selInfo.active && selInfo.size ? selInfo.size : fontSize))}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onChange={(e) => handleFontSizeSelect(e.target.value)}
+                    aria-label="Font size in pixels"
+                  >
+                    {[8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 42].map((sz) => (
+                      <option key={sz} value={String(sz)}>{sz}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="ribbon-btn sm"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleFontSizeStep(1)}
+                    aria-label="Increase font size"
+                  >
+                    <Plus size={11} />
                   </button>
                 </div>
+
+                {selInfo.active && (
+                  <span className="ribbon-sel-badge" title="Changes apply only to your highlighted text">
+                    Selected
+                  </span>
+                )}
 
                 <span className="ribbon-sep" />
 
                 <div className="ribbon-group">
                   <button type="button" className="ribbon-btn" title="Bold selected text (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("bold")}>
-                    <Bold size={14} />
+                    <Bold size={12} />
                   </button>
                   <button type="button" className="ribbon-btn" title="Italic selected text (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("italic")}>
-                    <Italic size={14} />
+                    <Italic size={12} />
                   </button>
                   <button type="button" className="ribbon-btn" title="Underline selected text (Ctrl+U)" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("underline")}>
-                    <Underline size={14} />
+                    <Underline size={12} />
                   </button>
                   <button type="button" className="ribbon-btn" title="Strikethrough selected text" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("strikeThrough")}>
-                    <Strikethrough size={14} />
+                    <Strikethrough size={12} />
                   </button>
                 </div>
 
@@ -1161,7 +1359,7 @@ export default function Resume({ onOpenSearch }) {
                     />
                   </label>
                   <label className="ribbon-color-btn" title="Highlight color for selected text">
-                    <Highlighter size={13} style={{ color: highlightColor === "#ffffff" ? "inherit" : "#ca8a04" }} />
+                    <Highlighter size={12} style={{ color: highlightColor === "#ffffff" ? "inherit" : "#ca8a04" }} />
                     <input
                       type="color"
                       value={highlightColor}
@@ -1177,16 +1375,16 @@ export default function Resume({ onOpenSearch }) {
 
                 <div className="ribbon-group">
                   <button type="button" className="ribbon-btn" title="Align Left" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("justifyLeft")}>
-                    <AlignLeft size={14} />
+                    <AlignLeft size={12} />
                   </button>
                   <button type="button" className="ribbon-btn" title="Align Center" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("justifyCenter")}>
-                    <AlignCenter size={14} />
+                    <AlignCenter size={12} />
                   </button>
                   <button type="button" className="ribbon-btn" title="Align Right" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("justifyRight")}>
-                    <AlignRight size={14} />
+                    <AlignRight size={12} />
                   </button>
                   <button type="button" className="ribbon-btn" title="Justify" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("justifyFull")}>
-                    <AlignJustify size={14} />
+                    <AlignJustify size={12} />
                   </button>
                 </div>
 
@@ -1194,18 +1392,18 @@ export default function Resume({ onOpenSearch }) {
 
                 <div className="ribbon-group">
                   <button type="button" className="ribbon-btn" title="Bullet List" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("insertUnorderedList")}>
-                    <List size={14} />
+                    <List size={12} />
                   </button>
                   <button type="button" className="ribbon-btn" title="Numbered List" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("insertOrderedList")}>
-                    <ListOrdered size={14} />
+                    <ListOrdered size={12} />
                   </button>
                   <button type="button" className="ribbon-btn" title="Clear formatting on selection" onMouseDown={(e) => e.preventDefault()} onClick={() => execFormat("removeFormat")}>
-                    <RemoveFormatting size={14} />
+                    <RemoveFormatting size={12} />
                   </button>
                 </div>
               </div>
 
-              {/* Row 2: Page Size, Margins, Line Spacing, Letter Spacing, + Page Break, + Section, Zoom */}
+              {/* Row 2: Page Size, Margins, Spacing, Page Break, Add Section, Auto-Fit Zoom */}
               <div className="ribbon-row secondary">
                 <label className="ribbon-mini-field">
                   <span>Paper</span>
@@ -1217,7 +1415,7 @@ export default function Resume({ onOpenSearch }) {
                 </label>
 
                 <label className="ribbon-mini-field">
-                  <span>Margins</span>
+                  <span>Margin</span>
                   <select value={margins} onChange={(e) => setMargins(e.target.value)} aria-label="Margins">
                     {Object.values(MARGIN_PRESETS).map((m) => (
                       <option key={m.id} value={m.id}>{m.label}</option>
@@ -1252,7 +1450,7 @@ export default function Resume({ onOpenSearch }) {
                     className="ribbon-action-pill"
                     onClick={() => setBreakMenuOpen((o) => !o)}
                   >
-                    <SeparatorHorizontal size={13} /> Insert Page Break
+                    <SeparatorHorizontal size={12} /> Page Break
                   </button>
                   {breakMenuOpen && (
                     <div className="break-popover">
@@ -1278,85 +1476,134 @@ export default function Resume({ onOpenSearch }) {
                 </div>
 
                 <button type="button" className="ribbon-action-pill" onClick={() => addCustomSection()}>
-                  <FilePlus2 size={13} /> Add Section
+                  <FilePlus2 size={12} /> Section
                 </button>
 
-                <div className="ribbon-group" style={{ marginLeft: "auto" }}>
-                  <button type="button" className="ribbon-btn sm" onClick={() => setZoom((z) => Math.max(0.55, +(z - 0.1).toFixed(2)))} aria-label="Zoom out">
-                    <ZoomOut size={13} />
-                  </button>
-                  <span className="ribbon-num tabular-nums" style={{ minWidth: 40 }}>{Math.round(zoom * 100)}%</span>
-                  <button type="button" className="ribbon-btn sm" onClick={() => setZoom((z) => Math.min(1.2, +(z + 0.1).toFixed(2)))} aria-label="Zoom in">
-                    <ZoomIn size={13} />
-                  </button>
-                </div>
+                {(() => {
+                  const pW = PAPER_SIZES[paperSize]?.w || 794;
+                  const fitScale = Math.min(1, Math.max(0.42, canvasWidth / pW));
+                  const effZoom = fitMode ? fitScale : zoom;
+                  return (
+                    <div className="ribbon-group" style={{ marginLeft: "auto" }}>
+                      <button
+                        type="button"
+                        className="ribbon-btn sm"
+                        onClick={() => {
+                          setFitMode(false);
+                          setZoom((z) => Math.max(0.45, +((fitMode ? effZoom : z) - 0.1).toFixed(2)));
+                        }}
+                        aria-label="Zoom out"
+                      >
+                        <ZoomOut size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ribbon-zoom-btn tabular-nums"
+                        title="Click to auto-fit page width"
+                        onClick={() => setFitMode(true)}
+                      >
+                        {fitMode ? `Fit ${Math.round(effZoom * 100)}%` : `${Math.round(effZoom * 100)}%`}
+                      </button>
+                      <button
+                        type="button"
+                        className="ribbon-btn sm"
+                        onClick={() => {
+                          setFitMode(false);
+                          setZoom((z) => Math.min(1.25, +((fitMode ? effZoom : z) + 0.1).toFixed(2)));
+                        }}
+                        aria-label="Zoom in"
+                      >
+                        <ZoomIn size={12} />
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
-            {/* Physical Multi-Page Paper Canvas */}
-            <div className="resume-canvas-scroll">
-              <div
-                className="resume-zoom-frame"
-                style={{
-                  transform: `scale(${zoom})`,
-                  transformOrigin: "top center",
-                  width: `${PAPER_SIZES[paperSize]?.w || 794}px`,
-                }}
-              >
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={`${template}-${paper}-${paperSize}`}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    <ResumePreview
-                      data={resume}
-                      template={template}
-                      accent={accent}
-                      fontFamilyName={fontFamilyName}
-                      headingFontName={headingFontName}
-                      fontSize={fontSize}
-                      lineHeight={lineHeight}
-                      letterSpacing={letterSpacing}
-                      margins={margins}
-                      paperSize={paperSize}
-                      headingStyle={headingStyle}
-                      headingCase={headingCase}
-                      paper={paper}
-                      skillsStyle={skillsStyle}
-                      showLinks={showLinks}
-                      showPhoto={showPhoto}
-                      photo={photo}
-                      photoShape={photoShape}
-                      order={visibleOrder}
-                      summary={summary}
-                      customSections={customSections}
-                      manualBreaks={manualBreaks}
-                      onSummaryChange={setSummary}
-                      onCustomSectionChange={updateCustomSection}
-                      onRemoveManualBreak={(k) => toggleBreakAfter(k)}
-                      onStatsChange={setDocStats}
-                    />
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            </div>
+            {/* Physical Multi-Page Paper Canvas (auto-fit inside stage!) */}
+            {(() => {
+              const pW = PAPER_SIZES[paperSize]?.w || 794;
+              const pH = PAPER_SIZES[paperSize]?.h || 1123;
+              const fitScale = Math.min(1, Math.max(0.42, canvasWidth / pW));
+              const effZoom = fitMode ? fitScale : zoom;
+              const estTotalH = docStats.pages * (pH + 54) - 20;
 
-            {/* MS Word–style Live Status Bar */}
-            <footer className="word-status-bar no-print">
-              <div className="row-inline" style={{ gap: 14, flexWrap: "wrap" }}>
-                <span><strong>{docStats.pages}</strong> {docStats.pages === 1 ? "page" : "pages"}</span>
-                <span><strong>{docStats.words}</strong> words</span>
-                <span><strong>{docStats.chars}</strong> characters</span>
-                <span className="status-hide-sm">{fontFamilyName} · {fontSize}px</span>
-              </div>
-              <div className="row-inline" style={{ gap: 12 }}>
-                <span className="status-hide-sm">{PAPER_SIZES[paperSize]?.label} · {MARGIN_PRESETS[margins]?.label} margins</span>
-                <span className="tabular-nums">{Math.round(zoom * 100)}%</span>
-              </div>
-            </footer>
+              return (
+                <>
+                  <div className="resume-canvas-scroll" ref={canvasRef}>
+                    <div
+                      className="resume-scale-box"
+                      style={{
+                        width: `${Math.round(pW * effZoom)}px`,
+                        minHeight: `${Math.round(estTotalH * effZoom)}px`,
+                      }}
+                    >
+                      <div
+                        className="resume-zoom-frame"
+                        style={{
+                          transform: `scale(${effZoom})`,
+                          width: `${pW}px`,
+                        }}
+                      >
+                        <AnimatePresence mode="wait">
+                          <motion.div
+                            key={`${template}-${paper}-${paperSize}`}
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -6 }}
+                            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                          >
+                            <ResumePreview
+                              data={resume}
+                              template={template}
+                              accent={accent}
+                              fontFamilyName={fontFamilyName}
+                              headingFontName={headingFontName}
+                              fontSize={fontSize}
+                              lineHeight={lineHeight}
+                              letterSpacing={letterSpacing}
+                              margins={margins}
+                              paperSize={paperSize}
+                              headingStyle={headingStyle}
+                              headingCase={headingCase}
+                              paper={paper}
+                              skillsStyle={skillsStyle}
+                              showLinks={showLinks}
+                              showPhoto={showPhoto}
+                              photo={photo}
+                              photoShape={photoShape}
+                              order={visibleOrder}
+                              summary={summary}
+                              customSections={customSections}
+                              manualBreaks={manualBreaks}
+                              onSummaryChange={setSummary}
+                              onCustomSectionChange={updateCustomSection}
+                              onRemoveManualBreak={(k) => toggleBreakAfter(k)}
+                              onStatsChange={setDocStats}
+                            />
+                          </motion.div>
+                        </AnimatePresence>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* MS Word–style Live Status Bar */}
+                  <footer className="word-status-bar no-print">
+                    <div className="row-inline" style={{ gap: 12, flexWrap: "wrap" }}>
+                      <span><strong>{docStats.pages}</strong> {docStats.pages === 1 ? "page" : "pages"}</span>
+                      <span><strong>{docStats.words}</strong> words</span>
+                      <span><strong>{docStats.chars}</strong> chars</span>
+                      <span className="status-hide-sm">{fontFamilyName} · {fontSize}px</span>
+                    </div>
+                    <div className="row-inline" style={{ gap: 10 }}>
+                      <span className="status-hide-sm">{PAPER_SIZES[paperSize]?.label} · {MARGIN_PRESETS[margins]?.label}</span>
+                      <span className="tabular-nums">{Math.round(effZoom * 100)}%</span>
+                    </div>
+                  </footer>
+                </>
+              );
+            })()}
           </section>
         </div>
       </main>

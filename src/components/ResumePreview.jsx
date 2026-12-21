@@ -134,7 +134,7 @@ export default function ResumePreview({
 
     if (skillsStyle === "tags") {
       return (
-        <div className="res-skill-tags">
+        <div className="res-skill-tags res-editable" contentEditable suppressContentEditableWarning>
           {[...core, ...tools].map((s) => (
             <span className="res-skill-pill" key={s}>
               {s}
@@ -145,7 +145,7 @@ export default function ResumePreview({
     }
     if (skillsStyle === "categorized") {
       return (
-        <div className="res-skill-cats">
+        <div className="res-skill-cats res-editable" contentEditable suppressContentEditableWarning>
           {core.length > 0 && (
             <p>
               <strong>Core:</strong> {core.join(", ")}
@@ -164,7 +164,11 @@ export default function ResumePreview({
         </div>
       );
     }
-    return <p>{[...core, ...tools].join(" · ")}</p>;
+    return (
+      <p className="res-editable" contentEditable suppressContentEditableWarning>
+        {[...core, ...tools].join(" · ")}
+      </p>
+    );
   };
 
   const expEntries = data.experience?.length
@@ -178,9 +182,11 @@ export default function ResumePreview({
 
   const makeHeading = (id, label) => (
     <h3
-      className={`res-h3 res-h3-${headingStyle}`}
+      className={`res-h3 res-h3-${headingStyle} res-editable`}
       style={{ textTransform: headingCase === "upper" ? "uppercase" : "none" }}
       data-heading-id={id}
+      contentEditable
+      suppressContentEditableWarning
     >
       {formatHeadingText(label, headingCase)}
     </h3>
@@ -192,7 +198,7 @@ export default function ResumePreview({
       return (
         <section key="education" className="res-rail-sec">
           {makeHeading("edu-r", "Education")}
-          <div className="res-entry">
+          <div className="res-entry res-editable" contentEditable suppressContentEditableWarning>
             <strong>{data.college || "Institution"}</strong>
             <p className="res-sub">
               {data.branch}
@@ -216,7 +222,7 @@ export default function ResumePreview({
         <section key="certificates" className="res-rail-sec">
           {makeHeading("cert-r", "Certifications")}
           {data.certificates.map((c, i) => (
-            <div className="res-entry" key={`${c.title}-${i}`}>
+            <div className="res-entry res-editable" contentEditable suppressContentEditableWarning key={`${c.title}-${i}`}>
               <strong>{c.title}</strong>
               <p className="res-sub">
                 {c.issuer}
@@ -231,7 +237,7 @@ export default function ResumePreview({
       return (
         <section key="languages" className="res-rail-sec">
           {makeHeading("lang-r", "Languages")}
-          <p>{data.languages.join(" · ")}</p>
+          <p className="res-editable" contentEditable suppressContentEditableWarning>{data.languages.join(" · ")}</p>
         </section>
       );
     }
@@ -300,7 +306,7 @@ export default function ResumePreview({
           type: "entry",
           secKey: "education",
           node: (
-            <div className="res-entry">
+            <div className="res-entry res-editable" contentEditable suppressContentEditableWarning>
               <div className="res-entry-head">
                 <strong>{data.college || "Institution"}</strong>
                 <span>{data.year || ""}</span>
@@ -344,22 +350,13 @@ export default function ResumePreview({
             type: "entry",
             secKey: "experience",
             node: (
-              <div className="res-entry">
+              <div className="res-entry res-editable" contentEditable suppressContentEditableWarning>
                 <div className="res-entry-head">
                   <strong>{e.role}</strong>
                   <span>{e.duration}</span>
                 </div>
                 <p className="res-sub">{e.organization}</p>
-                {e.description && (
-                  <div
-                    className="res-editable"
-                    contentEditable
-                    suppressContentEditableWarning
-                    style={{ marginTop: 2 }}
-                  >
-                    {e.description}
-                  </div>
-                )}
+                {e.description && <p style={{ marginTop: 2 }}>{e.description}</p>}
               </div>
             ),
           });
@@ -380,7 +377,7 @@ export default function ResumePreview({
             type: "entry",
             secKey: "projects",
             node: (
-              <div className="res-entry">
+              <div className="res-entry res-editable" contentEditable suppressContentEditableWarning>
                 <div className="res-entry-head">
                   <strong>
                     {p.title}
@@ -388,9 +385,7 @@ export default function ResumePreview({
                   </strong>
                   {showLinks && p.link ? <span>{cleanHost(p.link)}</span> : null}
                 </div>
-                <div className="res-editable" contentEditable suppressContentEditableWarning>
-                  {p.description}
-                </div>
+                <p>{p.description}</p>
               </div>
             ),
           });
@@ -411,22 +406,13 @@ export default function ResumePreview({
             type: "entry",
             secKey: "achievements",
             node: (
-              <div className="res-entry">
+              <div className="res-entry res-editable" contentEditable suppressContentEditableWarning>
                 <div className="res-entry-head">
                   <strong>{a.title}</strong>
                   <span>{a.date}</span>
                 </div>
                 {a.issuer && <p className="res-sub">{a.issuer}</p>}
-                {a.description && (
-                  <div
-                    className="res-editable"
-                    contentEditable
-                    suppressContentEditableWarning
-                    style={{ marginTop: 2 }}
-                  >
-                    {a.description}
-                  </div>
-                )}
+                {a.description && <p style={{ marginTop: 2 }}>{a.description}</p>}
               </div>
             ),
           });
@@ -447,7 +433,7 @@ export default function ResumePreview({
             type: "entry",
             secKey: "certificates",
             node: (
-              <div className="res-entry">
+              <div className="res-entry res-editable" contentEditable suppressContentEditableWarning>
                 <div className="res-entry-head">
                   <strong>{c.title}</strong>
                   <span>{formatDate(c.date)}</span>
@@ -473,22 +459,13 @@ export default function ResumePreview({
             type: "entry",
             secKey: "leadership",
             node: (
-              <div className="res-entry">
+              <div className="res-entry res-editable" contentEditable suppressContentEditableWarning>
                 <div className="res-entry-head">
                   <strong>{l.role}</strong>
                   <span>{l.duration}</span>
                 </div>
                 <p className="res-sub">{l.organization}</p>
-                {l.description && (
-                  <div
-                    className="res-editable"
-                    contentEditable
-                    suppressContentEditableWarning
-                    style={{ marginTop: 2 }}
-                  >
-                    {l.description}
-                  </div>
-                )}
+                {l.description && <p style={{ marginTop: 2 }}>{l.description}</p>}
               </div>
             ),
           });
@@ -507,7 +484,11 @@ export default function ResumePreview({
           id: "languages-body",
           type: "para",
           secKey: "languages",
-          node: <p>{data.languages.join(" · ")}</p>,
+          node: (
+            <p className="res-editable" contentEditable suppressContentEditableWarning>
+              {data.languages.join(" · ")}
+            </p>
+          ),
         });
         pushManualBreak(key);
       }
@@ -596,9 +577,11 @@ export default function ResumePreview({
             {data.full_name}
           </h1>
           {(data.headline || data.goal_profession) && (
-            <p className="res-role">{data.headline || data.goal_profession}</p>
+            <p className="res-role res-editable" contentEditable suppressContentEditableWarning>
+              {data.headline || data.goal_profession}
+            </p>
           )}
-          <div className="res-contact-inline">
+          <div className="res-contact-inline res-editable" contentEditable suppressContentEditableWarning>
             {contactItems.map((item, i) => (
               <span key={`${item}-${i}`}>
                 {i > 0 ? " · " : ""}
@@ -618,10 +601,12 @@ export default function ResumePreview({
             <h1 className="res-editable" contentEditable suppressContentEditableWarning>
               {data.full_name}
             </h1>
-            <p className="res-role">{data.headline || data.goal_profession}</p>
+            <p className="res-role res-editable" contentEditable suppressContentEditableWarning>
+              {data.headline || data.goal_profession}
+            </p>
           </div>
         </div>
-        <div className="res-contact">
+        <div className="res-contact res-editable" contentEditable suppressContentEditableWarning>
           {contactItems.slice(0, 4).map((item, i) => (
             <div key={`${item}-${i}`}>{item}</div>
           ))}
