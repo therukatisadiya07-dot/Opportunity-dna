@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 // loading -> API call -> data, or mock fallback if the call fails.
-// `fallback` can be a value or a function returning a value.
+// Exposes `refetch` so error banners can retry cleanly.
 export default function useFetch(request, fallback, deps = []) {
+  const [tick, setTick] = useState(0);
   const [state, setState] = useState({ data: null, loading: true, error: null, usingMock: false });
+
+  const refetch = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
     let alive = true;
@@ -18,7 +21,7 @@ export default function useFetch(request, fallback, deps = []) {
       });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [...deps, tick]);
 
-  return state;
+  return { ...state, refetch };
 }
